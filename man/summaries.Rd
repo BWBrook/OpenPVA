@@ -40,8 +40,32 @@ summarise_accounting(result)
 \details{
 Proportions carry a binomial Monte Carlo standard error and a 95 percent Wilson interval. The restricted mean time to threshold counts runs that never cross as reaching the horizon. Year \code{t} is the census taken in interval \code{t - 1}; year 0 is the initial census. Both risk functions apply the same year-zero and census selection. Passing the whole run checks every scheduled run and interval, including extinct replicates. A bare census table only identifies runs and times present in that table.
 
-\code{summarise_accounting()} checks \code{n_start + births + introductions - deaths - removals = n_end} for each run and interval and reports losses separately for residents, individuals born in the interval and individuals introduced in the interval.
+\code{summarise_accounting()} checks each process against the preceding receipt and the running stocks of residents, newborns and introductions. It reports losses by cohort, the expected final stock and the residual (observed minus expected). An interval reconciles only if the receipts join, stocks stay non-negative and each recorded stock agrees with the flows.
+
+\code{summarise_trajectory()} requires finite recorded abundances and accepts a missing metric only alongside \code{n_alive = 0}. Each year reports \code{n_observed} values, their 5th, 25th, 50th, 75th and 95th percentiles, and \code{n_extant} runs with positive abundance (unknown when abundance was not recorded). Cumulative risk counts observed threshold crossings among all runs, including crossings before rescue. \code{summarise_pva()} requires a finite value for every run and interval.
 }
 \value{
 \code{summarise_pva()} returns a one-row data frame, \code{summarise_trajectory()} one row per year, and \code{summarise_accounting()} one row per run and interval with a logical \code{reconciled}.
+}
+\examples{
+scenario <- scenario_spec(
+  name = "small_population", n_runs = 60, n_steps = 12, seed = 11,
+  init_fun = function() pva_population(sex = rep(c("F", "M"), 5), age = 1),
+  processes = list(
+    survival_process(0.75),
+    age_process(),
+    reproduction_process(
+      breeding_probability = 0.5, litter_size = litter_poisson(1.1),
+      offspring_sex = offspring_sex_bernoulli(0.5)
+    ),
+    census_process()
+  ),
+  initial_census = census_process()
+)
+run <- run_scenario(scenario)
+summarise_pva(run, threshold = 5)[, c("p_ever_below", "p_ever_below_lower",
+                                      "p_ever_below_upper", "final_median")]
+tail(summarise_trajectory(run, threshold = 5)[, c("year", "median", "q05", "q95",
+                                                  "p_ever_below")], 3)
+all(summarise_accounting(run)$reconciled)
 }

@@ -216,16 +216,24 @@ introduction_process <- function(
 pairing_process <- function(
     eligible,
     capacity = Inf,
-    priority = c("id", "lottery"),
+    priority = c("id", "lottery", "kinship", "mean_kinship"),
     field = "mate_id",
     name = "pairing",
     requires = character(),
-    params = list()) {
+    params = list(),
+    max_kinship = Inf,
+    by = NULL) {
   if (!is.function(eligible)) {
     .stop("eligible must be a function of (pop, state, context, params)")
   }
   capacity <- .count_function(capacity, "capacity")
   priority <- match.arg(priority)
+  limit <- .kinship_limit(max_kinship)
+  genetic <- priority %in% c("kinship", "mean_kinship")
+  if (!genetic && is.finite(limit)) {
+    .stop("max_kinship needs priority = 'kinship' or 'mean_kinship'")
+  }
+  requirement <- .mating_group_requirement(by)
   if (!.is_name(field)) {
     .stop("field must be one non-empty name")
   }
@@ -241,11 +249,39 @@ pairing_process <- function(
         .stop("capacity must evaluate to one non-negative number")
       }
       n_pairs <- as.integer(min(floor(limit), length(females), length(males)))
-      order <- if (params$priority == "id") "id" else "random"
-      females <- .pick_rows(females, n_pairs, order)
-      males <- .pick_rows(males, n_pairs, order)
-      if (order == "random" && n_pairs > 1L) {
-        males <- males[sample.int(n_pairs)]
+      if (params$genetic) .require_kinship(state, "kinship-aware pairing")
+      if (!n_pairs) {
+        females <- males <- integer()
+      } else if (params$genetic || !is.null(params$by)) {
+        breeder_cost <- NULL
+        if (params$genetic) {
+          score <- .kinship_score(.kinship_block(state, females, males))
+          score[score > params$max_kinship] <- Inf
+        } else {
+          if (params$priority == "lottery") {
+            females <- females[sample.int(length(females))]
+            males <- males[sample.int(length(males))]
+          }
+          score <- outer(seq_along(females), seq_along(males), "+")
+        }
+        score <- .restrict_mating_group(score, pop, params$by, females, males)
+        all_breed <- n_pairs == length(females) && n_pairs == length(males) && all(is.finite(score))
+        if (params$priority == "mean_kinship" && !all_breed) {
+          rows <- c(females, males)
+          mk <- .kinship_score(.kinship_row_sums(state, rows) / length(pop$id))
+          breeder_cost <- outer(mk[seq_along(females)], mk[length(females) + seq_along(males)], "+")
+        }
+        pairs <- .min_kinship_pairs(score, n_pairs, breeder_cost)
+        n_pairs <- nrow(pairs)
+        females <- females[pairs[, 1L]]
+        males <- males[pairs[, 2L]]
+      } else {
+        order <- if (params$priority == "id") "id" else "random"
+        females <- .pick_rows(females, n_pairs, order)
+        males <- .pick_rows(males, n_pairs, order)
+        if (order == "random" && n_pairs > 1L) {
+          males <- males[sample.int(n_pairs)]
+        }
       }
       mate <- rep(NA_integer_, length(pop$id))
       mate[females] <- pop$id[males]
@@ -263,11 +299,14 @@ pairing_process <- function(
       eligible = eligible,
       capacity = capacity,
       priority = priority,
+      genetic = genetic,
+      max_kinship = limit,
+      by = by,
       field = field,
       user = params
     ),
     requires = unique(c(
-      "population.sex", "population.alive", paste0("population.", field), requires
+      "population.sex", "population.alive", paste0("population.", field), requirement, requires
     )),
     writes = paste0("population.", field),
     description = "Form monogamous pairs up to a capacity; unpaired eligible individuals remain as floaters."

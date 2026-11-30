@@ -129,7 +129,7 @@ validate_processes <- function(processes, state = NULL) {
   }
   processes <- lapply(processes, .validate_process)
   if (!is.null(state)) {
-    .validate_field_plan(processes, .validate_state(state))
+    .validate_field_plan(processes, .validate_state(state, at_entry = TRUE))
   }
   invisible(processes)
 }
@@ -181,13 +181,13 @@ validate_processes <- function(processes, state = NULL) {
     if (length(state$globals)) paste0("globals.", names(state$globals))
   )
   population_fields <- names(state$population)
-  creator_fields <- setdiff(
+  creator_fields <- .absent(
     population_fields,
     c(.engine_owned_fields, "alive", "mother_id", "father_id")
   )
   for (process in processes) {
     label <- paste0("process '", process$name, "'")
-    missing <- setdiff(process$requires, available)
+    missing <- .absent(process$requires, available)
     if (length(missing)) {
       .stop(
         label, " requires field(s) that are neither in the initial state nor ",
@@ -195,7 +195,7 @@ validate_processes <- function(processes, state = NULL) {
       )
     }
     written <- process$writes[startsWith(process$writes, "population.")]
-    unknown <- setdiff(sub("population.", "", written, fixed = TRUE), population_fields)
+    unknown <- .absent(sub("population.", "", written, fixed = TRUE), population_fields)
     if (length(unknown)) {
       .stop(
         label, " writes population field(s) absent from the initial state: ",
@@ -203,14 +203,14 @@ validate_processes <- function(processes, state = NULL) {
       )
     }
     if (!is.null(process$creates)) {
-      uninitialised <- setdiff(creator_fields, process$creates)
+      uninitialised <- .absent(creator_fields, process$creates)
       if (length(uninitialised)) {
         .stop(
           label, " creates individuals without initialising: ",
           paste(uninitialised, collapse = ", ")
         )
       }
-      unknown <- setdiff(process$creates, population_fields)
+      unknown <- .absent(process$creates, population_fields)
       if (length(unknown)) {
         .stop(
           label, " creates field(s) absent from the initial state: ",
@@ -218,7 +218,7 @@ validate_processes <- function(processes, state = NULL) {
         )
       }
     }
-    available <- union(available, process$writes)
+    available <- c(available, .absent(process$writes, available))
   }
   invisible(TRUE)
 }
@@ -303,6 +303,9 @@ validate_processes <- function(processes, state = NULL) {
   }
   if (!identical(after$max_dense_kinship, before$max_dense_kinship)) {
     .stop(label, " changed the engine-owned max_dense_kinship limit")
+  }
+  if (!identical(after$markers, before$markers)) {
+    .stop(label, " changed the engine-owned neutral-locus store")
   }
   if (n_new) {
     if (is.null(process$creates)) {
@@ -390,6 +393,8 @@ validate_processes <- function(processes, state = NULL) {
   census <- vector("list", n_processes)
   ledger <- if (keep_ledger) vector("list", n_processes) else NULL
   pedigree <- !is.null(state$kinship)
+  markers <- !is.null(state$markers)
+  parentage <- pedigree || markers
   dead_males <- dead_females <- integer()
 
   for (index in seq_len(n_processes)) {
@@ -439,12 +444,23 @@ validate_processes <- function(processes, state = NULL) {
       population$origin[created] <- if (introduced) "introduction" else "birth"
       population$entry_time[created] <- time
       accounting[index, if (introduced) 5L else 4L] <- n_new
+      if (parentage) .check_parents(population, n_before, context, dead_females)
       if (pedigree) {
         births <- .kinship_births(
-          after$kinship, population, n_before, context, dead_females, state$max_dense_kinship
+          after$kinship, population, n_before, state$max_dense_kinship
         )
         after$kinship <- births$store
         population$pedigree_F[created] <- births$F
+      }
+      if (markers) {
+        if (introduced && (any(!is.na(population$mother_id[created])) ||
+                           any(!is.na(population$father_id[created])))) {
+          .stop("neutral-locus introductions must have NA mother_id and father_id")
+        }
+        after$markers <- .marker_add(
+          after$markers, population$id[created],
+          population$mother_id[created], population$father_id[created]
+        )
       }
     }
     if (n_lost > 0L) {
@@ -465,7 +481,7 @@ validate_processes <- function(processes, state = NULL) {
       }
       male <- population$sex[lost] == "M"
       dead_males <- c(dead_males, population$id[lost[male]])
-      if (pedigree) dead_females <- c(dead_females, population$id[lost[!male]])
+      if (parentage) dead_females <- c(dead_females, population$id[lost[!male]])
       keep <- population$alive
       population <- lapply(population, `[`, keep)
     }
@@ -481,6 +497,9 @@ validate_processes <- function(processes, state = NULL) {
   }
   if (pedigree) {
     state$kinship <- .kinship_release(state$kinship, c(dead_males, dead_females))
+  }
+  if (markers) {
+    state$markers <- .marker_release(state$markers, state$population$id)
   }
   if (execution$closed_proxy && any(accounting[, 5L] > 0L)) {
     msg <- "introductions with an inbreeding proxy require an explicit migration function"
@@ -612,7 +631,7 @@ execute_processes <- function(
     dt = 1,
     validation = c("strict", "fast")) {
   validation <- match.arg(validation)
-  state <- .validate_state(state)
+  state <- .validate_state(state, at_entry = TRUE)
   execution <- .prepare_execution(validate_processes(processes))
   .validate_field_plan(execution$processes, state)
   time <- .as_count(time, "time")

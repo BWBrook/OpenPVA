@@ -331,7 +331,8 @@ reproduction_process <- function(
       user = params
     ),
     requires = unique(c("population.sex", "population.alive",
-                        if (!is.null(mate_field)) paste0("population.", mate_field), requires)),
+                        if (!is.null(mate_field)) paste0("population.", mate_field),
+                        attr(mate, "mate_requires", exact = TRUE), requires)),
     writes = character(),
     creates = c("sex", "age", "mother_id", "father_id", newborn_field_names, inherit),
     description = "Bernoulli breeding, a modeller-chosen litter distribution and explicit offspring sex."

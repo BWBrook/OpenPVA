@@ -23,7 +23,7 @@ test_that("first-crossing and horizon probabilities match exact enumeration acro
   n_runs <- 6000L
   result <- run_scenario(
     cohort_scenario(design, n_runs = n_runs, seed = 4126L),
-    validation = "fast", keep = "census"
+    parallel = TRUE, workers = 2L, validation = "fast", keep = "census"
   )
   summary <- summarise_pva(result, threshold = design$threshold)
   extinct <- summarise_pva(result, threshold = 1)

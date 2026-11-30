@@ -2,6 +2,9 @@
 \name{environment_processes}
 \alias{environment_processes}
 \alias{environment_process}
+\alias{env_ar1}
+\alias{env_trend}
+\alias{spatial_correlation}
 \alias{catastrophe_process}
 \alias{beta_shapes}
 \alias{shift_logit}
@@ -13,6 +16,12 @@ environment_process(
   requires = character(),
   params = list()
 )
+
+env_ar1(sd = 1, phi = 0, cor = NULL, names = NULL)
+
+env_trend(level, anomaly = NULL)
+
+spatial_correlation(patches = NULL, rho = NULL, distances = NULL, scale = NULL)
 
 catastrophe_process(
   probability,
@@ -29,23 +38,39 @@ beta_shapes(mean, sd)
 shift_logit(probability, deviation)
 }
 \arguments{
-\item{variables}{Named list of functions of \code{(state, context, params)}. Each value is written to the global of the same name, in order, so later functions can read earlier ones.}
+\item{variables}{Named list of functions of \code{(state, context, params)}. Each value is written to the global of the same name, in order, so later functions can read earlier ones. The variable's own name is supplied as \code{context$variable}.}
 \item{name}{Process name used in events, accounting and error messages.}
 \item{requires}{Additional state paths (\code{population.<field>} or \code{globals.<name>}) read by the supplied functions; checked before a run starts.}
 \item{params}{Named list of modeller parameters, passed unchanged to every supplied function as \code{params}.}
+\item{sd}{For \code{beta_shapes()}: standard deviation of the beta distribution. For \code{env_ar1()}: the stationary standard deviation of each component (one value, or one per component).}
+\item{phi}{Lag-one autocorrelation of the anomaly, strictly between -1 and 1.}
+\item{cor}{Optional correlation matrix among the components (patches, vital rates or both). It may be singular: perfect synchrony is allowed. \code{NULL} gives independent components.}
+\item{names}{Optional component order for the returned vector. The default uses matrix dimnames, then names on \code{sd}. Named inputs must match the component names.}
+\item{level}{One constant, a vector indexed by successive intervals (optionally named 0, 1, ...), a matrix with one row per interval and one column per component, or a function of \code{time} accepting optional \code{dt} and \code{params}. Use a matrix or function for patch-specific levels.}
+\item{anomaly}{Optional name of an environment variable listed earlier in the same \code{environment_process()}, added to the level.}
+\item{patches}{Unique patch identifiers in component order.}
+\item{rho}{Common correlation between distinct patches, at least -1/(p-1) for p > 1 and at most 1.}
+\item{distances}{Symmetric, non-negative matrix of distances between patches with zero diagonal.}
+\item{scale}{Positive distance scale for \eqn{\exp(-d/\mathrm{scale})}. Use \code{Inf} for perfect synchrony.}
 \item{probability}{For \code{catastrophe_process()}: the per-interval probability of a catastrophe, as one number or a function of \code{(state, context, params)}. For \code{shift_logit()}: probabilities to shift.}
 \item{mortality}{Optional direct mortality applied when a catastrophe occurs: one probability, or a function of \code{(pop, state, context, params)}.}
 \item{eligible}{Optional function of \code{(pop, state, context, params)} returning one logical value per living individual. \code{NULL} means every living individual.}
 \item{global}{Name of the logical global that records whether the catastrophe occurred this interval.}
 \item{mean}{Mean of the beta distribution, in (0, 1).}
-\item{sd}{Standard deviation of the beta distribution.}
 \item{deviation}{Deviation added on the logit scale. Structural probabilities zero and one remain fixed even under infinite shifts.}
 }
 \description{
-\code{environment_process()} draws the interval's shared environmental conditions into globals, where rate functions read them. \code{catastrophe_process()} draws a Bernoulli catastrophe flag and can apply direct mortality. \code{beta_shapes()} converts a mean and standard deviation to beta shape parameters, and \code{shift_logit()} perturbs probabilities on the logit scale.
+\code{environment_process()} draws the interval's shared environmental conditions into globals, where rate functions read them. \code{catastrophe_process()} draws a Bernoulli catastrophe flag and can apply direct mortality. \code{beta_shapes()} converts a mean and standard deviation to beta shape parameters, and \code{shift_logit()} perturbs probabilities on the logit scale. \code{env_ar1()} and \code{env_trend()} build variables for \code{environment_process()}: a temporally autocorrelated, cross-correlated anomaly and a deterministic trend or regime shift.
+}
+\details{
+\code{env_ar1()} generates \eqn{z_t = \phi z_{t-1} + \sqrt{1 - \phi^2}\,\sigma\,L\epsilon_t}, where \eqn{LL^\top} is \code{cor} and \eqn{\epsilon_t} is standard normal. The first value is drawn from the stationary distribution, so every interval has mean zero, standard deviation \code{sd} and correlation \code{cor}, and the covariance at lag \eqn{k} is \eqn{\phi^k} times the lag-zero covariance. Changing \code{phi} changes the temporal correlation while preserving the stationary standard deviations. Named standard deviations and lagged values follow the component labels. Named correlation matrices must have identical, unique row and column names. The lagged value is read from the variable's own global, so supplying that global in the initial state conditions the first interval on it. The generator draws a fixed number of normal deviates per interval and keeps no state of its own, which keeps replicates bit-identical across serial, fork and PSOCK execution.
+
+\code{spatial_correlation()} constructs a matrix for \code{cor} using a common \code{rho} across patches or exponential decay with distance.
+
+\code{env_trend()} returns the level for the current interval and, when \code{anomaly} is named, adds that interval's anomaly. Because the level is added after the autoregression, a trend or regime shift takes full effect in its own interval.
 }
 \value{
-The process constructors return a \code{pva_process}. \code{beta_shapes()} returns a list with \code{shape1} and \code{shape2}; \code{shift_logit()} returns probabilities.
+The process constructors return a \code{pva_process}. \code{spatial_correlation()} returns a square numeric matrix. \code{env_ar1()} and \code{env_trend()} return functions for \code{variables}; their values are numeric vectors with one element per component. \code{beta_shapes()} returns a list with \code{shape1} and \code{shape2}; \code{shift_logit()} returns probabilities.
 }
 \examples{
 weather <- environment_process(
@@ -64,4 +89,14 @@ state <- pva_state(
 )
 set.seed(3)
 execute_processes(state, list(weather, cyclone, survival, census_process()))$census
+
+# Red noise shared by two patches (correlation 0.6) around a warming step.
+climate <- environment_process(list(
+  anomaly = env_ar1(sd = 0.3, phi = 0.5,
+                    cor = spatial_correlation(c("a", "b"), rho = 0.6)),
+  climate = env_trend(function(time) if (time >= 1) 0.5 else 0, anomaly = "anomaly")
+))
+state <- pva_state(pva_population(sex = c("F", "M"), age = 2))
+state <- execute_processes(state, list(climate), time = 0)$state
+execute_processes(state, list(climate), time = 1)$state$globals
 }

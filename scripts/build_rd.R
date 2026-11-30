@@ -24,15 +24,23 @@ usage_for <- function(name) {
       )
     }
   }, character(1))
-  one_line <- paste0(name, "(", paste(pieces, collapse = ", "), ")")
+  # An S3 method is written as \method{generic}{class}, as R CMD check requires.
+  call <- name
+  if (name %in% s3_methods) {
+    parts <- strsplit(name, ".", fixed = TRUE)[[1L]]
+    call <- paste0("\\method{", parts[[1L]], "}{", paste(parts[-1L], collapse = "."), "}")
+  }
+  one_line <- paste0(call, "(", paste(pieces, collapse = ", "), ")")
   if (nchar(one_line) <= 80L) {
     return(one_line)
   }
-  paste0(name, "(\n  ", paste(pieces, collapse = ",\n  "), "\n)")
+  paste0(call, "(\n  ", paste(pieces, collapse = ",\n  "), "\n)")
 }
 
+s3_methods <- unlist(lapply(topics, `[[`, "methods"))
+
 write_topic <- function(file, topic) {
-  functions <- topic$functions
+  functions <- c(topic$functions, topic$methods)
   arguments <- unique(unlist(lapply(functions, function(name) {
     names(formals(get(name, envir = namespace)))
   })))
@@ -92,6 +100,7 @@ writeLines(c(
   "\\alias{print.pva_process}",
   "\\alias{print.pva_scenario}",
   "\\alias{print.pva_run}",
+  "\\alias{print.pva_ensemble}",
   "\\title{Print OpenPVA objects}",
   "\\usage{",
   "\\method{print}{pva_state}(x, ...)",
@@ -101,12 +110,14 @@ writeLines(c(
   "\\method{print}{pva_scenario}(x, ...)",
   "",
   "\\method{print}{pva_run}(x, ...)",
+  "",
+  "\\method{print}{pva_ensemble}(x, ...)",
   "}",
   "\\arguments{",
-  "\\item{x}{An OpenPVA state, process, scenario or run.}",
-  "\\item{\\dots}{Ignored.}",
+  "\\item{x}{An OpenPVA state, process, scenario, run or ensemble.}",
+  "\\item{\\dots}{For ensembles, arguments passed to the data-frame print method.}",
   "}",
-  "\\description{One-line summaries of OpenPVA objects.}",
+  "\\description{Summarise an OpenPVA object. For ensembles, print the run count and root seed above the design and summary rows.}",
   "\\value{\\code{x}, invisibly.}"
 ), "man/print.pva_state.Rd")
 

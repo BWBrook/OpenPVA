@@ -48,6 +48,7 @@ oracle_matrix <- function(rates) {
 }
 
 oracle_scenario <- function(rates, n_runs, n_steps, seed) {
+  age_class <- function(age) pmin(age, 2L) + 1L
   scenario_spec(
     name = "matrix_oracle",
     n_runs = n_runs,
@@ -63,17 +64,17 @@ oracle_scenario <- function(rates, n_runs, n_steps, seed) {
       survival_process(function(pop, state, context, params) {
         ifelse(
           pop$sex == "F",
-          rates$survival$F[oracle_class(pop$age)],
-          rates$survival$M[oracle_class(pop$age)]
+          rates$survival$F[age_class(pop$age)],
+          rates$survival$M[age_class(pop$age)]
         )
       }, requires = "population.age"),
       age_process(),
       reproduction_process(
         breeding_probability = function(pop, state, context, params) {
-          rates$breeding[oracle_class(pop$age)]
+          rates$breeding[age_class(pop$age)]
         },
         litter_size = litter_poisson(function(pop, state, context, params) {
-          rates$litter[oracle_class(pop$age)]
+          rates$litter[age_class(pop$age)]
         }),
         offspring_sex = offspring_sex_bernoulli(rates$female_probability),
         requires = "population.age"
@@ -176,12 +177,15 @@ exact_cohort_chain <- function(design) {
 }
 
 cohort_scenario <- function(design, n_runs, seed) {
+  all_eligible <- function(pop, state, context, params) rep(TRUE, length(pop$id))
   scenario_spec(
     name = "cohort_oracle",
     n_runs = n_runs,
     n_steps = design$years,
     seed = seed,
-    init_fun = function() adult_population(design$f0, design$m0),
+    init_fun = function() {
+      pva_population(sex = c(rep("F", design$f0), rep("M", design$m0)), age = 2L)
+    },
     processes = list(
       survival_process(function(pop, state, context, params) {
         ifelse(pop$sex == "F", design$s_f, design$s_m)
@@ -205,7 +209,7 @@ cohort_scenario <- function(design, n_runs, seed) {
         },
         litter_size = litter_categorical(1:2, c(1 - design$p_two, design$p_two)),
         offspring_sex = offspring_sex_bernoulli(design$female_probability),
-        mate = mate_random(always),
+        mate = mate_random(all_eligible),
         require_mate = TRUE
       ),
       census_process()

@@ -2,7 +2,7 @@
 
 ## Status
 
-This is the active engine contract for OpenPVA 2.0.0. It describes what a
+This is the active engine contract for OpenPVA 2.1.0. It describes what a
 process may do, what the engine owns and what strict validation checks. The
 package tests in `tests/testthat/` are its executable form.
 
@@ -24,6 +24,8 @@ branch, global registry, lifecycle DSL, plugin manager or class hierarchy. A
 - `kinship`: the kinship of the living population when pedigree tracking is
   on, otherwise `NULL` (see Pedigree).
 - `max_dense_kinship` sets the maximum number of dense slots per replicate.
+- `markers`: the neutral genotypes of the living population when
+  `n_loci > 0`, otherwise `NULL` (see Neutral loci).
 
 Core population fields are `id`, `sex`, `age`, `alive`, `mother_id`,
 `father_id`, `origin` and `entry_time`. Any other field is the modeller's, with
@@ -32,7 +34,7 @@ state: a process cannot add or drop a field.
 
 The engine owns `id`, `origin` (`initial`, `birth` or `introduction`),
 `entry_time` (the interval of entry; -1 for the initial population),
-`pedigree_F`, `next_id` and `kinship`. A process cannot declare them in
+`pedigree_F`, `next_id`, `kinship` and `markers`. A process cannot declare them in
 `writes`, and strict validation rejects any change to them.
 
 Mortality and removal are recorded by setting `alive` to `FALSE`. After the
@@ -61,6 +63,9 @@ pva_process(
   identifiers and refuses an incomplete set of fields.
 - `context` is read-only: `run`, `time`, `dt`, `phase`, `n_steps`,
   `process_index`, `process_name`, `occurrence` and `departed_males` (IDs lost earlier in the interval).
+  A variable function of `environment_process()` also receives its own name
+  as `context$variable`, which lets a generator such as `env_ar1()` read its
+  lagged value from `state$globals` and keep no state of its own.
 - `pva_result(state, events, census)` returns the new state, optional events
   from `pva_events(event_type, value, label)` and an optional named numeric
   census vector.
@@ -92,7 +97,7 @@ through the ordered list against the initial state:
 - `next_id` advanced by exactly the number of new records, new identifiers are
   the allocated ones, and new records are alive and carry no engine-owned
   values;
-- the engine-owned pedigree and slot limit retain their values during callbacks, including element-wise assignments;
+- the engine-owned pedigree, slot limit and neutral genotypes retain their values during callbacks, including element-wise assignments;
 - **cohort accounting**: the number of existing individuals that stopped living
   equals the `death` plus `removal` event values, and the number of created
   individuals equals the `birth` plus `introduction` event values. The two are
@@ -137,6 +142,31 @@ with nonzero mutual kinship retain a dense covariance block. Request selected li
 `kinship_matrix(state, ids)`. Population-wide mean kinship uses a weighted
 ancestry calculation in compact mode. Returning the full living matrix still
 requires quadratic space.
+
+## Neutral loci
+
+With `pva_state(n_loci = L)` the engine drops `L` unlinked neutral loci
+through the pedigree. An initial individual without recorded parents carries
+two unique alleles at every locus. A newborn takes one of each parent's two
+copies at each locus; an unknown parent contributes one new allele. The engine
+adds genotypes where it records births and introductions, so a parent lost
+earlier in the interval still transmits, and it drops the genotypes of the
+dead when the interval ends. A supplied kinship matrix is accepted with
+`n_loci > 0` only when recorded initial parentage reproduces it.
+
+Segregation draws come from marker-only L'Ecuyer substreams. Counting from
+the start of a replicate's stream, demography uses substream 0, ensemble
+builders 1, genotypes dropped while a state is constructed 2, and segregation
+during the replicate 3. `run_scenario()` assigns substream 3 of each
+replicate's own stream, so replicates segregate independently even when
+`init_fun` returns one state built beforehand. The demographic stream is never
+advanced, so a seeded run gives identical census, events, accounting and
+ledger with and without loci. With `n_loci = 0` the slot is `NULL` and no
+marker code runs.
+
+Kinship-aware mate choice compares kinships after rounding to a grid of
+2^-30. The dense and traced stores agree to rounding error, and the grid
+makes them rank and admit the same mates.
 
 ## Random numbers
 

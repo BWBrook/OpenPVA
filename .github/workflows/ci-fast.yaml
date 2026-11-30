@@ -10,12 +10,16 @@ jobs:
   check:
     name: ${{ matrix.os }} / R ${{ matrix.r }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-latest, windows-latest]
         r: [release]
         include:
+          - os: ubuntu-24.04
+            r: release
+            manual: true
           - os: ubuntu-24.04
             r: '4.1.0'
     defaults:
@@ -31,13 +35,43 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libuv1-dev
-      - name: Install test dependencies
-        run: Rscript --vanilla -e 'install.packages("testthat", repos = "https://cloud.r-project.org"); stopifnot(requireNamespace("testthat", quietly = TRUE))'
-      - name: Build and check
+      - name: Install a LaTeX distribution for the PDF manual
+        if: matrix.manual
+        uses: r-lib/actions/setup-tinytex@v2
+      - name: Install HTML and Markdown validators for the Linux release check
+        if: matrix.manual
         run: |
-          R CMD build --no-build-vignettes .
-          R CMD check --as-cran --no-manual OpenPVA_*.tar.gz
+          sudo apt-get install -y --no-install-recommends tidy pandoc libnode-dev libcurl4-openssl-dev
+          Rscript --vanilla -e 'install.packages("V8", repos = "https://cloud.r-project.org"); stopifnot(requireNamespace("V8", quietly = TRUE))'
+      - name: Install LaTeX packages for the PDF manual
+        if: matrix.manual
+        run: tlmgr install inconsolata helvetic makeindex
+      - name: Install test and vignette dependencies
+        run: Rscript --vanilla -e 'install.packages(c("testthat", "litedown"), repos = "https://cloud.r-project.org"); stopifnot(requireNamespace("testthat", quietly = TRUE), requireNamespace("litedown", quietly = TRUE))'
+      - name: Build with the vignette
+        run: |
+          R CMD build .
+          tar -tzf OpenPVA_*.tar.gz | grep 'inst/doc/rosetta.html'
+      - name: Check
+        env:
+          _R_CHECK_SYSTEM_CLOCK_: "0"
+        run: |
+          R CMD check --as-cran ${{ matrix.manual && ' ' || '--no-manual' }} OpenPVA_*.tar.gz
           if grep -Eq '^Status:.*(ERROR|WARNING)' OpenPVA.Rcheck/00check.log; then exit 1; fi
+      - name: Verify Linux release check notes
+        if: matrix.manual
+        run: |
+          Rscript --vanilla - <<'RS'
+          log <- readLines("OpenPVA.Rcheck/00check.log")
+          if (!"Status: OK" %in% log) {
+            stopifnot("Status: 1 NOTE" %in% log)
+            incoming <- grep("^\\* checking CRAN incoming feasibility .* NOTE$", log)
+            stopifnot(length(incoming) == 1L)
+            body <- tail(log, -incoming)
+            body <- trimws(head(body, match(TRUE, startsWith(body, "* ")) - 1L))
+            stopifnot(identical(body[nzchar(body) & !startsWith(body, "Maintainer:")], "New submission"))
+          }
+          RS
       - name: Verify the minimum interpreter and clean socket workers
         if: matrix.r == '4.1.0'
         run: |

@@ -57,7 +57,8 @@
   store
 }
 
-.kinship_births <- function(store, pop, n_before, context, dead_females, limit) {
+# Known parents are living, or were lost earlier in the same interval.
+.check_parents <- function(pop, n_before, context, dead_females) {
   new <- seq.int(n_before + 1L, length(pop$id))
   m <- pop$mother_id[new]
   f <- pop$father_id[new]
@@ -69,6 +70,13 @@
     .stop("process '", context$process_name,
           "' supplied an unknown parent ID, non-female mother or non-male father in this interval")
   }
+  invisible(TRUE)
+}
+
+.kinship_births <- function(store, pop, n_before, limit) {
+  new <- seq.int(n_before + 1L, length(pop$id))
+  m <- pop$mother_id[new]
+  f <- pop$father_id[new]
   if (!is.null(store$values)) {
     store <- .dense_materialise(store)
     occupied <- which(!is.na(store$ids))
@@ -124,16 +132,68 @@
   state
 }
 
-kinship_matrix <- function(state, ids = state$population$id) {
-  store <- state$kinship
-  if (is.null(store)) .stop("pedigree tracking is not enabled for this state")
-  rows <- match(ids, state$population$id)
+.living_kinship_rows <- function(ids, living) {
+  rows <- match(ids, living)
   if (anyNA(rows) || anyDuplicated(rows)) .stop("ids must identify distinct living individuals")
-  if (is.matrix(store)) return(store[rows, rows, drop = FALSE])
-  if (is.null(store$values)) return(.ancestry_matrix(store, ids))
+  rows
+}
+
+kinship_matrix <- function(state, ids = state$population$id, against = ids) {
+  if (is.null(state$kinship)) .stop("pedigree tracking is not enabled for this state")
+  living <- state$population$id
+  rows <- .living_kinship_rows(ids, living)
+  columns <- if (missing(against)) rows else .living_kinship_rows(against, living)
+  .kinship_block(state, rows, columns)
+}
+
+# Kinship of population rows a with rows b, without building the full matrix.
+.kinship_block <- function(state, a, b) {
+  store <- state$kinship
+  ids <- state$population$id
+  if (is.matrix(store)) return(store[a, b, drop = FALSE])
+  if (is.null(store$values)) {
+    return(.ancestry_block(store, match(ids[a], store$id), match(ids[b], store$id)))
+  }
   store <- .dense_materialise(store)
-  slots <- match(ids, store$ids)
-  store$values[slots, slots, drop = FALSE]
+  store$values[match(ids[a], store$ids), match(ids[b], store$ids), drop = FALSE]
+}
+
+# Sum of kinships with every living individual, itself included.
+.kinship_row_sums <- function(state, rows) {
+  store <- state$kinship
+  living <- seq_along(state$population$id)
+  if (is.list(store) && is.null(store$values)) {
+    all <- match(state$population$id, store$id)
+    graph <- .ancestor_graph(store, all)
+    local <- match(all, graph$rows)
+    return(.graph_covariance(graph, local, local[rows]))
+  }
+  rowSums(.kinship_block(state, rows, living))
+}
+
+# The dense recurrence and traced covariance can differ by a few ulps at an
+# exact half-grid boundary. Resolve that numerical tie with round-to-even.
+.kinship_score <- function(kinship) {
+  scaled <- kinship * 1073741824
+  half <- floor(scaled) + 0.5
+  tied <- is.finite(scaled) & abs(scaled - half) <= 8 * .Machine$double.eps * abs(scaled)
+  scaled[tied] <- half[tied]
+  round(scaled)
+}
+
+.require_kinship <- function(state, caller) {
+  if (is.null(state$kinship)) {
+    .stop(caller, " needs exact kinship: create the state with pva_state(pedigree = TRUE)")
+  }
+  invisible(state)
+}
+
+mean_kinship <- function(state, ids = state$population$id) {
+  state <- .validate_state(state)
+  if (is.null(state$kinship)) .stop("pedigree tracking is not enabled for this state")
+  rows <- .living_kinship_rows(ids, state$population$id)
+  if (!length(rows)) return(numeric())
+  .kinship_row_sums(state, rows) / length(state$population$id)
 }
 
 summarise_pedigree <- function(state) {
@@ -147,27 +207,22 @@ summarise_pedigree <- function(state) {
       mean_inbreeding = NA_real_,
       max_inbreeding = NA_real_,
       mean_kinship = NA_real_,
-      gene_diversity = NA_real_
+      gene_diversity = NA_real_,
+      founder_genome_equivalents = NA_real_
     ))
   }
   coefficient <- state$population$pedigree_F
   founders <- is.na(state$population$mother_id) & is.na(state$population$father_id)
-  store <- state$kinship
-  mean_kinship <- if (is.list(store) && is.null(store$values)) {
-    rows <- match(state$population$id, store$id)
-    graph <- .ancestor_graph(store, rows)
-    living <- match(rows, graph$rows)
-    mean(.graph_covariance(graph, living, living))
-  } else {
-    mean(kinship_matrix(state))
-  }
+  total_kinship <- sum(.kinship_row_sums(state, seq_len(n)))
+  mean_kinship <- total_kinship / n^2
   data.frame(
     n_living = n,
     n_founders = as.integer(sum(founders)),
     mean_inbreeding = mean(coefficient),
     max_inbreeding = max(coefficient),
     mean_kinship = mean_kinship,
-    gene_diversity = 1 - mean_kinship
+    gene_diversity = 1 - mean_kinship,
+    founder_genome_equivalents = n^2 / (2 * total_kinship)
   )
 }
 
