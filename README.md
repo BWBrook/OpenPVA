@@ -1,6 +1,6 @@
 # OpenPVA
 
-OpenPVA 2.1.0 is a modular, individual-based engine for population viability
+OpenPVA 2.1.1 is a modular, individual-based engine for population viability
 analysis in R. A model specifies a population, the order of biological processes
 within each interval, and the census that defines the risk endpoint. Processes
 declare the fields they read, write and create. The engine assigns individual
@@ -159,8 +159,8 @@ section from the functions' formals, so `roxygen2` is not required.
 
 ## Design documents
 
-- [Vision and scope](docs/vision_and_scope.md)
-- [Lifecycle-process contract](docs/design/lifecycle_process_contract.md)
-- [Public API](docs/reference/public_api.md)
-- [GAPPS heritage](docs/gapps_heritage.md) and
-  [evidence review](docs/literature/gapps_evidence_review.md)
+- [Vision and scope](https://github.com/BWBrook/OpenPVA/blob/main/docs/vision_and_scope.md)
+- [Lifecycle-process contract](https://github.com/BWBrook/OpenPVA/blob/main/docs/design/lifecycle_process_contract.md)
+- [Public API](https://github.com/BWBrook/OpenPVA/blob/main/docs/reference/public_api.md)
+- [GAPPS heritage](https://github.com/BWBrook/OpenPVA/blob/main/docs/gapps_heritage.md) and
+  [evidence review](https://github.com/BWBrook/OpenPVA/blob/main/docs/literature/gapps_evidence_review.md)

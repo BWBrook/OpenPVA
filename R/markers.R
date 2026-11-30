@@ -136,7 +136,7 @@
 
 .valid_marker_seed <- function(seed) {
   if (!is.integer(seed) || !is.null(dim(seed)) || length(seed) != 7L ||
-      !seed[1L] %in% c(7L + (0:5) * 100L, 10007L + (0:5) * 100L)) return(FALSE)
+      is.na(seed[1L]) || seed[1L] < 7L || seed[1L] %% 100L != 7L) return(FALSE)
   # R stores the unsigned words as signed integers, including the NA bit pattern.
   words <- as.double(seed[-1L])
   words[is.na(words)] <- 2^31

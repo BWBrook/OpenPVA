@@ -1,6 +1,6 @@
 Package: OpenPVA
 Title: Composable Individual-Based Population Viability Analysis
-Version: 2.1.0
+Version: 2.1.1
 Authors@R: 
     person("Barry W.", "Brook", email = "barry.brook@utas.edu.au",
            role = c("aut", "cre", "cph"))

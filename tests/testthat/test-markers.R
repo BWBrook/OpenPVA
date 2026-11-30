@@ -364,12 +364,21 @@ test_that("genotypes are engine-owned and genetic censuses survive extinction", 
   expect_error(execute_processes(broken, list(census_process())), "neutral-locus store")
   expect_error(marker_founder_shares(broken), "neutral-locus store")
   invalid <- list(source = rev(state$markers$source), id = c(1L, 1L),
-                  n_native = 5L, seed = 1:7, seed = c(10407L, 0L, 0L, 0L, 1L, 2L, 3L))
+                  n_native = 5L, seed = 1:7,
+                  seed = c(NA_integer_, 1L, 2L, 3L, 4L, 5L, 6L),
+                  seed = c(-93L, 1L, 2L, 3L, 4L, 5L, 6L),
+                  seed = c(10407L, 0L, 0L, 0L, 1L, 2L, 3L))
   for (i in seq_along(invalid)) {
     broken <- state
     broken$markers[[names(invalid)[i]]] <- invalid[[i]]
     expect_error(execute_processes(broken, list(census_process())), "neutral-locus store")
   }
+  r_devel_header <- state
+  r_devel_header$markers$seed[1L] <- 1010407L
+  expect_identical(
+    summarise_markers(execute_processes(r_devel_header, list(census_process()))$state),
+    summarise_markers(state)
+  )
   expect_output(print(state), "neutral loci: 2")
   expect_error(
     execute_processes(pva_state(adult_population()), list(census_process(genetic_metrics()))),
