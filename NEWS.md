@@ -1,5 +1,14 @@
 # OpenPVA news
 
+## OpenPVA 2.1.1
+
+- Accept R-devel (`R >= 4.7.0`) `.Random.seed` headers incorporating
+  `binom.kind` (and any future L'Ecuyer-CMRG header extensions satisfying
+  `seed[1L] >= 7L && seed[1L] %% 100L == 7L`) in neutral-locus marker-stream
+  validation.
+- Link `README.md` design documents via canonical GitHub URLs so CRAN tarball
+  checks encounter no missing relative file URIs.
+
 ## OpenPVA 2.1.0
 
 - Kinship-aware mating. `mate_min_kinship()` gives each female the least
