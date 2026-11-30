@@ -37,10 +37,10 @@ jobs:
       - name: Install a LaTeX distribution for the PDF manual
         if: matrix.manual
         uses: r-lib/actions/setup-tinytex@v2
-      - name: Install HTML validators for the Linux release check
+      - name: Install HTML and Markdown validators for the Linux release check
         if: matrix.manual
         run: |
-          sudo apt-get install -y --no-install-recommends tidy libnode-dev libcurl4-openssl-dev
+          sudo apt-get install -y --no-install-recommends tidy pandoc libnode-dev libcurl4-openssl-dev
           Rscript --vanilla -e 'install.packages("V8", repos = "https://cloud.r-project.org"); stopifnot(requireNamespace("V8", quietly = TRUE))'
       - name: Install LaTeX packages for the PDF manual
         if: matrix.manual
