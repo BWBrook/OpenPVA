@@ -4,7 +4,7 @@ test_that("multi-year stochastic means match the independent matrix expectation"
   n_runs <- 1500L
   result <- run_scenario(
     oracle_scenario(rates, n_runs = n_runs, n_steps = n_steps, seed = 20261124L),
-    validation = "fast", keep = "census"
+    parallel = TRUE, workers = 2L, validation = "fast", keep = "census"
   )
   projection <- oracle_matrix(rates)
   expected <- matrix(NA_real_, n_steps, 3L, dimnames = list(NULL, c("n_alive", "n_female", "n_male")))
@@ -32,7 +32,8 @@ test_that("the matrix oracle detects a wrong census position", {
   # Moving the census before reproduction changes what is counted; the oracle
   # for the declared order must reject it.
   scenario$processes <- scenario$processes[c(1L, 2L, 4L, 3L)]
-  result <- run_scenario(scenario, validation = "fast", keep = "census")
+  result <- run_scenario(scenario, parallel = TRUE, workers = 2L, validation = "fast",
+                         keep = "census")
   vector <- c(rates$initial$F, rates$initial$M)
   for (step in 1:4) {
     vector <- as.vector(oracle_matrix(rates) %*% vector)

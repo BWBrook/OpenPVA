@@ -3,6 +3,7 @@
 \alias{inbreeding}
 \alias{summarise_pedigree}
 \alias{kinship_matrix}
+\alias{mean_kinship}
 \alias{inbreeding_multiplier}
 \alias{inbreeding_proxy_process}
 \alias{sex_ratio_effective_size}
@@ -10,7 +11,9 @@
 \usage{
 summarise_pedigree(state)
 
-kinship_matrix(state, ids = state$population$id)
+kinship_matrix(state, ids = state$population$id, against = ids)
+
+mean_kinship(state, ids = state$population$id)
 
 inbreeding_multiplier(inbreeding, lethal_equivalents)
 
@@ -28,7 +31,8 @@ sex_ratio_effective_size(n_females, n_males)
 }
 \arguments{
 \item{state}{A \code{pva_state}.}
-\item{ids}{Distinct living IDs, in desired matrix order. Defaults to every living individual.}
+\item{ids}{Distinct living IDs, in the desired row order. Defaults to every living individual.}
+\item{against}{Distinct living IDs for the matrix columns, in the desired order. Defaults to \code{ids}.}
 \item{inbreeding}{Inbreeding coefficients in [0, 1].}
 \item{lethal_equivalents}{Slope \code{B} of the log-linear cost \code{exp(-B * F)}.}
 \item{effective_size}{Function of \code{(pop, state, context, params)} returning the interval's effective population size.}
@@ -42,13 +46,13 @@ sex_ratio_effective_size(n_females, n_males)
 \item{n_males}{Number of breeding males.}
 }
 \description{
-\code{summarise_pedigree()} reports exact mean and maximum individual inbreeding, mean living kinship (including self-kinship) and gene diversity. \code{kinship_matrix(state, ids)} returns coancestry for the requested living individuals. The retained ancestry grows with the recorded pedigree. Starting animals with nonzero mutual kinship retain a covariance block. A full returned matrix requires quadratic space. \code{inbreeding_multiplier()} scales a particular fitness component by \code{exp(-B * F)} using lethal equivalents for that component and period.
+\code{summarise_pedigree()} reports exact mean and maximum individual inbreeding, mean living kinship (including self-kinship), gene diversity and founder genome equivalents, \eqn{1 / (2 \bar{K})}, where \eqn{\bar{K}} averages every living pair including each individual with itself; \eqn{N} unrelated, non-inbred founders give exactly \eqn{N}. \code{mean_kinship(state, ids)} returns each requested individual's mean kinship with every living individual, itself included. \code{kinship_matrix(state, ids, against)} returns the coancestry block for the two sets of living IDs in their supplied order. The retained ancestry grows with the recorded pedigree. Starting animals with nonzero mutual kinship retain a covariance block. A full returned matrix requires quadratic space. \code{inbreeding_multiplier()} scales a particular fitness component by \code{exp(-B * F)} using lethal equivalents for that component and period.
 }
 \details{
 The scalar proxy converts per-generation drift to per-interval drift \eqn{d = 1 - (1 - 1/(2N_e))^{1/G}}, with generation time \eqn{G}. The per-generation drift is capped at one, and zero effective size leaves drift at zero. The update is \eqn{(d + (1-d)F)(1-m)^2}, where \eqn{m} is the interval's immigrant gene fraction. Initialise the target global with a coefficient in [0, 1]. An interval with introductions and no migration function raises an error in strict mode and a warning in fast mode. This scalar approximation misses F1 heterosis under supplementation. Use \code{pedigree = TRUE} to distinguish the kinships of individual matings. \code{sex_ratio_effective_size()} gives \eqn{4N_fN_m/(N_f+N_m)}.
 }
 \value{
-\code{summarise_pedigree()} returns a one-row data frame; \code{kinship_matrix()} a numeric matrix; \code{inbreeding_multiplier()} and \code{sex_ratio_effective_size()} numeric vectors; \code{inbreeding_proxy_process()} a \code{pva_process}.
+\code{summarise_pedigree()} returns a one-row data frame; \code{kinship_matrix()} a numeric matrix; \code{mean_kinship()},  \code{inbreeding_multiplier()} and \code{sex_ratio_effective_size()} numeric vectors; \code{inbreeding_proxy_process()} a \code{pva_process}.
 }
 \examples{
 inbreeding_multiplier(c(0, 0.125, 0.25), lethal_equivalents = 3)

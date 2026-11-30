@@ -12,6 +12,7 @@ environment_process <- function(
     name = name,
     run = function(state, context, params) {
       for (variable in names(params$variables)) {
+        context$variable <- variable
         state$globals[[variable]] <-
           params$variables[[variable]](state, context, params$user)
       }
@@ -22,6 +23,208 @@ environment_process <- function(
     writes = paste0("globals.", names(variables)),
     description = "Draw shared environmental conditions for the interval."
   )
+}
+
+# Correlated environmental anomalies. Components may be patches, vital rates
+# or both. The lagged value lives in state$globals under the variable's own
+# name, never in this closure, so replicates cannot share it.
+env_ar1 <- function(sd = 1, phi = 0, cor = NULL, names = NULL) {
+  if (!is.numeric(phi) || !is.null(dim(phi)) || length(phi) != 1L ||
+      !is.finite(phi) || abs(phi) >= 1) {
+    .stop("phi must be one number with |phi| < 1")
+  }
+  if (!is.numeric(sd) || !is.null(dim(sd)) || !length(sd) ||
+      any(!is.finite(sd)) || any(sd < 0)) {
+    .stop("sd must be finite, non-negative stationary standard deviations")
+  }
+  cor_names <- NULL
+  if (!is.null(cor)) {
+    if (!is.matrix(cor) || !is.numeric(cor) || nrow(cor) != ncol(cor) || !nrow(cor) ||
+        any(!is.finite(cor))) {
+      .stop("cor must be a non-empty, finite numeric square matrix")
+    }
+    tol <- nrow(cor) * .Machine$double.eps
+    if (any(abs(diag(cor) - 1) > tol) || any(abs(cor - t(cor)) > tol)) {
+      .stop("cor must be a symmetric correlation matrix with a unit diagonal")
+    }
+    cor_names <- .environment_dimnames(cor, "cor")
+  }
+  size <- if (is.null(cor)) max(length(sd), length(names)) else nrow(cor)
+  if (!(length(sd) %in% c(1L, size))) .stop("sd must have length one or one value per component")
+  if (is.null(names)) names <- cor_names
+  if (is.null(names) && length(sd) == size) names <- base::names(sd)
+  if (!is.null(names)) {
+    if (length(names) != size) .stop("names must give one name per component")
+    names <- .field_names(as.character(names), "component names")
+    if (!is.null(cor_names) && !identical(cor_names, names)) {
+      if (!setequal(cor_names, names)) .stop("names must match the components of cor")
+      cor <- cor[names, names, drop = FALSE]
+    }
+  }
+  if (length(sd) > 1L) sd <- .align_environment(sd, names, "sd")
+  sd <- rep_len(as.numeric(sd), size)
+  loading <- if (!is.null(cor)) {
+    if (any(abs(cor) > 1 + tol)) {
+      .stop("cor must be positive semi-definite")
+    }
+    chol_tol <- max(1e-8, 8 * tol)
+    upper <- suppressWarnings(chol(unname(cor), pivot = TRUE, tol = chol_tol))
+    rank <- attr(upper, "rank")
+    factor <- upper[seq_len(rank), order(attr(upper, "pivot")), drop = FALSE]
+    # A rank warning can also indicate an indefinite matrix.
+    if (rank < size) {
+      for (i in seq_len(size)) {
+        if (any(abs(colSums(factor * factor[, i]) - cor[, i]) > chol_tol)) {
+          .stop("cor must be positive semi-definite")
+        }
+      }
+    }
+    t(factor)
+  }
+  n_draws <- if (is.null(loading)) size else ncol(loading)
+  innovation <- sqrt(1 - phi^2)
+  function(state, context, params) {
+    if (!.is_name(context$variable)) {
+      .stop("env_ar1() must be used as a variable of environment_process()")
+    }
+    draws <- stats::rnorm(n_draws)
+    shock <- if (is.null(loading)) {
+      draws
+    } else {
+      # Accumulate in R, not through BLAS, so the result is thread-independent.
+      total <- numeric(size)
+      for (j in seq_len(n_draws)) total <- total + loading[, j] * draws[[j]]
+      total
+    }
+    previous <- state$globals[[context$variable]]
+    value <- if (is.null(previous)) {
+      sd * shock
+    } else {
+      if (!is.numeric(previous) || !is.null(dim(previous)) || length(previous) != size ||
+          any(!is.finite(previous))) {
+        .stop("globals.", context$variable, " must hold one finite lagged value per component")
+      }
+      previous <- .align_environment(previous, names, "lagged value")
+      phi * as.vector(previous) + innovation * sd * shock
+    }
+    names(value) <- names
+    value
+  }
+}
+
+.environment_dimnames <- function(x, label) {
+  labels <- rownames(x)
+  if (!identical(labels, colnames(x))) {
+    .stop(label, " row and column names must be identical")
+  }
+  if (!is.null(labels)) .field_names(labels, paste(label, "row and column names"))
+  labels
+}
+
+.align_environment <- function(x, components, label) {
+  if (!is.null(components) && !is.null(names(x)) && !identical(names(x), components)) {
+    if (!setequal(names(x), components)) .stop(label, " names must match the components")
+    x <- x[components]
+  }
+  x
+}
+
+spatial_correlation <- function(patches = NULL, rho = NULL, distances = NULL, scale = NULL) {
+  has_rho <- !is.null(rho)
+  has_distance <- !is.null(distances) || !is.null(scale)
+  if (has_rho == has_distance) {
+    .stop("supply either rho with patches or distances with scale")
+  }
+  if (!is.null(patches)) patches <- .field_names(as.character(patches), "patches")
+  if (has_rho) {
+    size <- length(patches)
+    if (!size) .stop("patches must identify each component for equicorrelation")
+    lower <- if (size > 1L) -1 / (size - 1L) else -1
+    if (!is.numeric(rho) || !is.null(dim(rho)) || length(rho) != 1L ||
+        !is.finite(rho) || rho < lower - 1e-12 || rho > 1) {
+      .stop("rho must lie in [", signif(lower, 6L), ", 1] for ", size, " patches")
+    }
+    out <- matrix(max(lower, rho), size, size)
+  } else {
+    if (!is.matrix(distances) || !is.numeric(distances) || !nrow(distances) ||
+        nrow(distances) != ncol(distances) || any(!is.finite(distances)) || any(distances < 0) ||
+        any(abs(distances - t(distances)) > 1e-10) || any(abs(diag(distances)) > 1e-10)) {
+      .stop("distances must be a finite symmetric non-negative matrix with zero diagonal")
+    }
+    if (!is.numeric(scale) || !is.null(dim(scale)) || length(scale) != 1L ||
+        is.na(scale) || scale <= 0) {
+      .stop("scale must be positive (or Inf for perfect synchrony)")
+    }
+    labels <- .environment_dimnames(distances, "distances")
+    if (is.null(patches)) patches <- labels
+    if (!is.null(patches) && length(patches) != nrow(distances)) {
+      .stop("patches must identify each row of distances")
+    }
+    if (!is.null(labels) && !identical(labels, patches)) {
+      if (!setequal(labels, patches)) .stop("patches must match distance matrix names")
+      distances <- distances[patches, patches, drop = FALSE]
+    }
+    out <- exp(-(0.5 * distances + 0.5 * t(distances)) / scale)
+  }
+  diag(out) <- 1
+  if (!is.null(patches)) dimnames(out) <- list(patches, patches)
+  out
+}
+
+# A deterministic level by interval, optionally plus an anomaly drawn earlier
+# in the same environment_process(). The trend is never fed back through the
+# autoregression, so it acts in the interval it is specified for.
+env_trend <- function(level, anomaly = NULL) {
+  if (is.function(level)) {
+    arguments <- names(formals(level))
+    pass_dt <- any(c("dt", "...") %in% arguments)
+    pass_params <- any(c("params", "...") %in% arguments)
+  } else {
+    if (!is.numeric(level) || !length(level) || any(!is.finite(level)) ||
+        (!is.null(dim(level)) && !is.matrix(level))) {
+      .stop("level must be a time function, one number, an interval series or an interval-by-component matrix")
+    }
+    if (!is.matrix(level) && length(level) > 1L && !is.null(names(level))) {
+      intervals <- as.character(seq_along(level) - 1L)
+      if (!setequal(names(level), intervals)) {
+        .stop("named level series must identify intervals 0, 1, ...; supply patch levels with a function or matrix")
+      }
+      level <- unname(level[intervals])
+    }
+  }
+  if (!is.null(anomaly) && !.is_name(anomaly)) {
+    .stop("anomaly must be NULL or the name of an environment variable")
+  }
+  function(state, context, params) {
+    step <- context$time + 1L
+    value <- if (is.function(level)) {
+      args <- list(context$time)
+      if (pass_dt) args$dt <- context$dt
+      if (pass_params) args["params"] <- list(params)
+      do.call(level, args)
+    } else if (is.matrix(level)) {
+      if (step > nrow(level)) .stop("level has no row for interval ", context$time)
+      level[step, ]
+    } else if (length(level) == 1L) {
+      level
+    } else {
+      if (step > length(level)) .stop("level has no value for interval ", context$time)
+      level[[step]]
+    }
+    if (!is.numeric(value) || !is.null(dim(value)) || !length(value) || any(!is.finite(value))) {
+      .stop("level must evaluate to finite numbers")
+    }
+    if (is.null(anomaly)) {
+      return(value)
+    }
+    deviation <- state$globals[[anomaly]]
+    if (!is.numeric(deviation) || !is.null(dim(deviation)) || !length(deviation) ||
+        any(!is.finite(deviation)) || !(length(value) %in% c(1L, length(deviation)))) {
+      .stop("globals.", anomaly, " must be drawn before this variable and match its length")
+    }
+    if (length(value) > 1L) value <- .align_environment(value, names(deviation), "level")
+    value + deviation
+  }
 }
 
 catastrophe_process <- function(

@@ -5,6 +5,6 @@ bibentry(
   title = "OpenPVA: Composable Individual-Based Population Viability Analysis",
   author = person("Barry W.", "Brook"),
   year = "2026",
-  note = "R package version 2.0.0",
+  note = paste("R package version", meta$Version),
   url = "https://github.com/BWBrook/OpenPVA"
 )

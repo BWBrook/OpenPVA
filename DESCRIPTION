@@ -1,8 +1,8 @@
 Package: OpenPVA
 Title: Composable Individual-Based Population Viability Analysis
-Version: 2.0.1
+Version: 2.1.0
 Authors@R: 
-    person("Barry W.", "Brook", email = "bwbrook@users.noreply.github.com",
+    person("Barry W.", "Brook", email = "barry.brook@utas.edu.au",
            role = c("aut", "cre", "cph"))
 Description: An execution engine for individual-based population viability
     analysis in which a life cycle is a direct ordered list of ordinary R
@@ -11,23 +11,31 @@ Description: An execution engine for individual-based population viability
     random-number streams, cohort-level accounting, exact pedigree
     inbreeding coefficients and provenance. Reusable processes cover
     survival, reproduction with several litter-size distributions, pairing
-    and territory limits, removals, introductions, environmental variation,
-    catastrophes, density feedback and inbreeding depression. Ensemble
-    helpers separate structural and parametric designs from Monte Carlo
-    replicates and report viability summaries with Monte Carlo standard
-    errors.
+    and territory limits, kinship-aware mate choice, removals,
+    introductions, temporally and spatially correlated environmental
+    variation, catastrophes, density feedback and inbreeding depression.
+    Optional neutral loci are dropped through the simulated pedigree to
+    report heterozygosity, allelic retention and founder representation.
+    Ensemble helpers separate structural and parametric designs from Monte
+    Carlo replicates and report viability summaries with Monte Carlo
+    standard errors, and base-graphics plot methods display trajectories,
+    risk and accounting.
 License: MIT + file LICENSE
 Encoding: UTF-8
 Depends: R (>= 4.1.0)
 Imports: 
     codetools,
+    graphics,
+    grDevices,
     parallel,
     stats,
     tools,
     utils
 NeedsCompilation: no
 Suggests: 
+    litedown,
     testthat (>= 3.0.0)
+VignetteBuilder: litedown
 Config/testthat/edition: 3
 URL: https://github.com/BWBrook/OpenPVA
 BugReports: https://github.com/BWBrook/OpenPVA/issues

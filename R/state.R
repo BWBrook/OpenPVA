@@ -13,9 +13,18 @@
 
 .reserved_fields <- c(names(.core_field_types), "pedigree_F")
 
+.state_fields <- c(
+  "population", "globals", "next_id", "kinship", "max_dense_kinship", "markers"
+)
+
 .stop <- function(...) {
   stop(..., call. = FALSE)
 }
+
+# Elements of x that are not in table, for duplicate-free name vectors. It is
+# setdiff() without the coercion and de-duplication, which dominate the cost
+# of checks repeated for every replicate.
+.absent <- function(x, table) x[is.na(match(x, table))]
 
 .is_count <- function(value, minimum = 0) {
   is.numeric(value) && length(value) == 1L && is.finite(value) &&
@@ -126,7 +135,7 @@ pva_population <- function(
   if (is.null(fields) || anyDuplicated(fields) || any(!nzchar(fields))) {
     .stop("population fields must have unique non-empty names")
   }
-  missing <- setdiff(names(.core_field_types), fields)
+  missing <- .absent(names(.core_field_types), fields)
   if (length(missing)) {
     .stop("population is missing core field(s): ", paste(missing, collapse = ", "))
   }
@@ -189,7 +198,8 @@ pva_state <- function(
     globals = list(),
     pedigree = FALSE,
     kinship = NULL,
-    max_dense_kinship = 2000L) {
+    max_dense_kinship = 2000L,
+    n_loci = 0L) {
   if (inherits(population, "pva_state")) {
     .stop("population is already a pva_state")
   }
@@ -200,12 +210,20 @@ pva_state <- function(
     .stop("kinship can be supplied only when pedigree = TRUE")
   }
   max_dense_kinship <- .as_count(max_dense_kinship, "max_dense_kinship", minimum = 1L)
+  n_loci <- .as_count(n_loci, "n_loci")
   population <- .as_population(population)
   if ("pedigree_F" %in% names(population)) {
     .stop("pedigree_F is engine-owned; request it with pedigree = TRUE")
   }
   if (!all(population$alive)) {
     .stop("the initial population can contain living individuals only")
+  }
+  if (pedigree || n_loci > 0L) {
+    sex <- population$sex
+    if (any(sex[match(population$mother_id, population$id, 0L)] != "F") ||
+        any(sex[match(population$father_id, population$id, 0L)] != "M")) {
+      .stop("initial parentage has a non-female mother or non-male father")
+    }
   }
   if (!is.list(globals) ||
       (length(globals) && (is.null(names(globals)) || any(!nzchar(names(globals))) ||
@@ -218,11 +236,18 @@ pva_state <- function(
     globals = globals,
     next_id = if (n) max(population$id) + 1L else 1L,
     kinship = NULL,
-    max_dense_kinship = max_dense_kinship
+    max_dense_kinship = max_dense_kinship,
+    markers = NULL
   )
+  if (n_loci > 0L) {
+    if (!is.null(kinship)) {
+      .check_explained_kinship(population, kinship)
+    }
+    state$markers <- .marker_init(population, n_loci)
+  }
   if (pedigree) {
     if (!is.null(kinship)) {
-      .validate_kinship(kinship, n)
+      kinship <- .validate_kinship(kinship, n, symmetrise = TRUE)
       state$kinship <- if (n > max_dense_kinship) {
         .ancestry_base(population$id, unname(kinship))
       } else unname(kinship)
@@ -241,11 +266,12 @@ pva_state <- function(
   state
 }
 
-.validate_kinship <- function(kinship, n) {
+.validate_kinship <- function(kinship, n, symmetrise = FALSE) {
   if (!is.matrix(kinship) || !is.double(kinship) || !identical(dim(kinship), c(n, n))) {
     .stop("kinship must be a double matrix with one row and column per living individual")
   }
   error <- "kinship must be symmetric, in [0, 1], with self-kinship of at least 0.5"
+  asymmetry <- 0
   if (n) {
     if (anyNA(kinship) || min(kinship) < 0 || max(kinship) > 1 || min(diag(kinship)) < 0.5) {
       .stop(error)
@@ -254,15 +280,17 @@ pva_state <- function(
     for (first in seq.int(1L, n, by = 128L)) {
       block <- seq.int(first, min(n, first + 127L))
       delta <- kinship[, block, drop = FALSE] - t(kinship[block, , drop = FALSE])
-      if (max(abs(delta)) > 100 * .Machine$double.eps) .stop(error)
+      asymmetry <- max(asymmetry, abs(delta))
+      if (asymmetry > 100 * .Machine$double.eps) .stop(error)
     }
   }
+  if (symmetrise && asymmetry > 0) kinship <- 0.5 * (kinship + t(kinship))
   invisible(kinship)
 }
 
-.validate_state <- function(state) {
+.validate_state <- function(state, at_entry = FALSE) {
   if (!inherits(state, "pva_state") ||
-      !identical(names(state), c("population", "globals", "next_id", "kinship", "max_dense_kinship"))) {
+      !identical(names(state), .state_fields)) {
     .stop("state must be created by pva_state()")
   }
   pedigree <- !is.null(state$kinship)
@@ -277,16 +305,20 @@ pva_state <- function(
   } else if (pedigree && !is.list(state$kinship)) {
     .stop("invalid pedigree store")
   }
+  if (!is.null(state$markers)) {
+    .validate_markers(state$markers, state$population, state$next_id, at_entry)
+  }
   state
 }
 
 print.pva_state <- function(x, ...) {
   cat(sprintf(
-    "<pva_state | living: %d | fields: %s | globals: %d | pedigree: %s>\n",
+    "<pva_state | living: %d | fields: %s | globals: %d | pedigree: %s%s>\n",
     sum(x$population$alive),
     paste(names(x$population), collapse = ", "),
     length(x$globals),
-    if (is.null(x$kinship)) "off" else "exact"
+    if (is.null(x$kinship)) "off" else "exact",
+    if (is.null(x$markers)) "" else sprintf(" | neutral loci: %d", x$markers$n_loci)
   ))
   invisible(x)
 }

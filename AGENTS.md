@@ -12,14 +12,15 @@ OpenPVA is a modern, open-R descendant of the GAPPS construction philosophy—bu
 so conservation biologists (and their AI agents) can compose transparent,
 inspectable, individual-based Population Viability Analyses in ordinary R.
 
-## Core architecture (OpenPVA 2.0.0)
+## Core architecture (OpenPVA 2.1.0)
 
 - **One unified, pure-base-R engine:** `NeedsCompilation: no`, `Depends: R (>= 4.1.0)`,
   and runtime `Imports` restricted to base/recommended packages (`codetools`,
-  `parallel`, `stats`, `tools`, `utils`). Do not add `dplyr`, `tibble`, `renv`
-  boilerplate, a lifecycle DSL, a global registry, an S4/R6 hierarchy, or a
-  second compiled sidecar engine unless a measured, unavoidable bottleneck proves
-  pure R inadequate.
+  `graphics`, `grDevices`, `parallel`, `stats`, `tools`, `utils`), with only
+  `litedown` and `testthat` in `Suggests` (`VignetteBuilder: litedown`). Do not
+  add `dplyr`, `tibble`, `ggplot2`, `renv` boilerplate, a lifecycle DSL, a global
+  registry, an S4/R6 hierarchy, or a second compiled sidecar engine unless a
+  measured, unavoidable bottleneck proves pure R inadequate.
 - **Direct ordered process list:** A lifecycle is an ordinary ordered list of
   `pva_process()` objects declaring `requires`, `writes`, and `creates`. Community
   processes compose through the exact same public contract without controller edits.
@@ -29,10 +30,11 @@ inspectable, individual-based Population Viability Analyses in ordinary R.
   a shared pre-process state.
 - **Engine-owned invariants:** The engine owns interval time, consecutive IDs,
   preassigned per-replicate L'Ecuyer-CMRG RNG streams (bit-identical across
-  serial, fork, and PSOCK workers; caller `.Random.seed` restored on explicit
-  seeds), cohort-by-origin accounting, and exact conditional pedigree inbreeding
+  serial, fork, and PSOCK workers; caller `.Random.seed` and Box–Muller cache
+  preserved), cohort-by-origin accounting, exact conditional pedigree inbreeding
   (value-semantic dense kinship store up to `max_dense_kinship`, switching cleanly
-  to sparse ancestor tracing in `R/ancestry.R` above that threshold).
+  to sparse ancestor tracing in `R/ancestry.R` above that threshold), and optional
+  non-perturbing neutral-locus gene-drop genotypes (`R/markers.R`).
 
 ## Development and verification rules
 
@@ -47,7 +49,7 @@ inspectable, individual-based Population Viability Analyses in ordinary R.
 - **Standard local checks:**
   ```sh
   Rscript --vanilla scripts/run_tests.R
-  R CMD build --no-build-vignettes .
+  R CMD build .
   R CMD check --as-cran --no-manual OpenPVA_*.tar.gz
   bash scripts/benchmark_gate.sh
   ```

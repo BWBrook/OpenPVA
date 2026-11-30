@@ -261,7 +261,8 @@ print.pva_run <- function(x, ...) {
       initial_execution = payload$initial_execution,
       run_id = run_id,
       strict = payload$strict,
-      keep = payload$keep
+      keep = payload$keep,
+      stream = payload$streams[[run_id]]
     )
   })
 }
@@ -272,12 +273,16 @@ print.pva_run <- function(x, ...) {
     initial_execution,
     run_id,
     strict,
-    keep) {
+    keep,
+    stream) {
   initial <- scenario$init_fun()
   state <- if (inherits(initial, "pva_state")) {
-    .validate_state(initial)
+    .validate_state(initial, at_entry = TRUE)
   } else {
     pva_state(initial)
+  }
+  if (!is.null(state$markers)) {
+    state$markers$seed <- .marker_stream(stream, 4L)
   }
   .validate_field_plan(execution$processes, state)
   state <- .open_kinship(state)

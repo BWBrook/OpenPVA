@@ -1,4 +1,5 @@
-.census_matrix <- function(result, metric, process_name, include_initial, occurrence) {
+.census_matrix <- function(result, metric, process_name, include_initial, occurrence,
+                           allow_extinct = FALSE) {
   complete_run <- inherits(result, "pva_run")
   census <- if (complete_run) result$census else result
   if (!is.data.frame(census) ||
@@ -8,62 +9,84 @@
   if (!.is_name(metric) || !is.numeric(census[[metric]])) {
     .stop("metric must name one numeric census column")
   }
-  interval <- census[census$phase == "interval", , drop = FALSE]
-  if (!nrow(interval)) {
+  interval <- which(census$phase == "interval")
+  if (!length(interval)) {
     .stop("the census has no interval rows; add a census_process() to the lifecycle")
   }
   runs <- if (complete_run) seq_len(result$scenario$n_runs) else sort(unique(census$run))
-  times <- if (complete_run) seq_len(result$scenario$n_steps) - 1L else sort(unique(interval$time))
+  times <- if (complete_run) seq_len(result$scenario$n_steps) - 1L else sort(unique(census$time[interval]))
   if (is.null(process_name)) {
-    process_name <- unique(interval$process_name)
+    process_name <- unique(census$process_name[interval])
     if (length(process_name) != 1L) {
       .stop("multiple interval census processes; select one with process_name")
     }
   }
-  if (!.is_name(process_name) || !(process_name %in% interval$process_name)) {
+  if (!.is_name(process_name) || !(process_name %in% census$process_name[interval])) {
     .stop("process_name must identify an interval census process")
   }
-  interval <- interval[interval$process_name == process_name, , drop = FALSE]
-  if (is.null(interval$occurrence)) interval$occurrence <- 1L
+  interval <- interval[census$process_name[interval] == process_name]
+  positions <- if (is.null(census$occurrence)) rep.int(1L, length(interval)) else census$occurrence[interval]
   if (is.null(occurrence)) {
-    occurrence <- unique(interval$occurrence)
+    occurrence <- unique(positions)
     if (length(occurrence) != 1L) {
       .stop("census process '", process_name, "' is repeated; select an occurrence")
     }
   }
   occurrence <- .as_count(occurrence, "occurrence", minimum = 1L)
-  interval <- interval[interval$occurrence == occurrence, , drop = FALSE]
-  index <- match(interval$run, runs) + (match(interval$time, times) - 1) * length(runs)
+  interval <- interval[positions == occurrence]
+  index <- match(census$run[interval], runs) + (match(census$time[interval], times) - 1) * length(runs)
   if (length(index) != length(runs) * length(times) || anyNA(index) || anyDuplicated(index)) {
     .stop("census process '", process_name, "' must report exactly once per interval and run")
   }
-  values <- matrix(NA_real_, length(runs), length(times))
-  values[index] <- interval[[metric]]
+  rows <- matrix(NA_integer_, length(runs), length(times))
+  rows[index] <- interval
   years <- times + 1L
   if (is.null(include_initial)) {
     include_initial <- if (complete_run) !is.null(result$scenario$initial_census) else any(census$phase == "initial")
   }
   if (!.is_flag(include_initial)) .stop("include_initial must be TRUE, FALSE or NULL")
   if (include_initial) {
-    initial <- census[census$phase == "initial", , drop = FALSE]
-    index <- match(runs, initial$run)
-    if (nrow(initial) != length(runs) || anyNA(index) || !isTRUE(all(initial$time == 0))) {
+    initial <- which(census$phase == "initial")
+    index <- match(runs, census$run[initial])
+    if (length(initial) != length(runs) || anyNA(index) || !isTRUE(all(census$time[initial] == 0))) {
       .stop("include_initial = TRUE needs exactly one initial census row per run")
     }
-    values <- cbind(initial[[metric]][index], values)
+    rows <- cbind(initial[index], rows)
     years <- c(0L, years)
   }
-  if (any(!is.finite(values))) .stop("selected census metric must be finite for every observation")
-  list(values = values, years = years, process_name = process_name, occurrence = occurrence)
+  values <- matrix(as.numeric(census[[metric]][rows]), nrow = length(runs))
+  n_extant <- rep.int(NA_integer_, ncol(values))
+  invalid <- !is.finite(values)
+  if (allow_extinct && "n_alive" %in% names(census)) {
+    abundance <- matrix(census[["n_alive"]][rows], nrow = length(runs))
+    if (!is.numeric(abundance) || any(!is.finite(abundance))) {
+      .stop("n_alive must be finite for every selected census observation")
+    }
+    n_extant <- as.integer(colSums(abundance > 0))
+    invalid <- invalid & !(is.na(values) & !is.nan(values) & abundance == 0)
+  }
+  if (any(invalid)) {
+    .stop("selected census metric must be finite for every observation",
+          if (allow_extinct) "; NA is allowed only when the same census records n_alive = 0")
+  }
+  list(values = values, years = years, process_name = process_name, occurrence = occurrence,
+       n_extant = n_extant)
+}
+
+# Wilson score interval for a Monte Carlo proportion p estimated from n runs.
+.wilson <- function(p, n) {
+  z <- stats::qnorm(0.975)
+  centre <- (p + z^2 / (2 * n)) / (1 + z^2 / n)
+  half <- z * sqrt(p * (1 - p) / n + z^2 / (4 * n^2)) / (1 + z^2 / n)
+  list(lower = ifelse(p == 0, 0, pmax(0, centre - half)),
+       upper = ifelse(p == 1, 1, pmin(1, centre + half)))
 }
 
 .proportion_summary <- function(indicator, prefix) {
   n <- length(indicator)
   p <- mean(indicator)
-  z <- stats::qnorm(0.975)
-  centre <- (p + z^2 / (2 * n)) / (1 + z^2 / n)
-  half <- z * sqrt(p * (1 - p) / n + z^2 / (4 * n^2)) / (1 + z^2 / n)
-  out <- list(p, sqrt(p * (1 - p) / n), max(0, centre - half), min(1, centre + half))
+  interval <- .wilson(p, n)
+  out <- list(p, sqrt(p * (1 - p) / n), interval$lower, interval$upper)
   names(out) <- paste0(prefix, c("", "_mcse", "_lower", "_upper"))
   out
 }
@@ -126,28 +149,43 @@ summarise_trajectory <- function(
   if (!is.numeric(threshold) || length(threshold) != 1L || is.na(threshold)) {
     .stop("threshold must be one number")
   }
-  census <- .census_matrix(result, metric, process_name, include_initial, occurrence)
+  census <- .census_matrix(result, metric, process_name, include_initial, occurrence,
+                           allow_extinct = TRUE)
   values <- census$values
   n_runs <- nrow(values)
-  quantiles <- apply(values, 2L, stats::quantile, probs = c(0.05, 0.5, 0.95), names = FALSE)
+  n_observed <- colSums(!is.na(values))
+  quantiles <- apply(values, 2L, stats::quantile, probs = c(0.05, 0.25, 0.5, 0.75, 0.95),
+                     names = FALSE, na.rm = TRUE)
   below <- values < threshold
-  ever <- t(apply(below, 1L, cummax))
-  if (ncol(values) == 1L) {
-    ever <- matrix(ever, ncol = 1L)
+  crossed <- rep.int(FALSE, n_runs)
+  p_ever <- numeric(ncol(values))
+  for (year in seq_len(ncol(values))) {
+    crossed <- crossed | (!is.na(below[, year]) & below[, year])
+    p_ever[year] <- mean(crossed)
   }
+  centre <- colMeans(values, na.rm = TRUE)
+  prevalence <- colMeans(below, na.rm = TRUE)
+  centre[n_observed == 0L] <- prevalence[n_observed == 0L] <- NA_real_
+  interval <- .wilson(p_ever, n_runs)
   data.frame(
     year = census$years,
     metric = metric,
     census_process = census$process_name,
     census_occurrence = census$occurrence,
     n_runs = n_runs,
-    mean = colMeans(values),
-    mcse = apply(values, 2L, stats::sd) / sqrt(n_runs),
+    n_extant = census$n_extant,
+    n_observed = as.integer(n_observed),
+    mean = centre,
+    mcse = apply(values, 2L, stats::sd, na.rm = TRUE) / sqrt(n_observed),
     q05 = quantiles[1L, ],
-    median = quantiles[2L, ],
-    q95 = quantiles[3L, ],
-    p_below = colMeans(below),
-    p_ever_below = colMeans(ever),
+    q25 = quantiles[2L, ],
+    median = quantiles[3L, ],
+    q75 = quantiles[4L, ],
+    q95 = quantiles[5L, ],
+    p_below = prevalence,
+    p_ever_below = p_ever,
+    p_ever_below_lower = interval$lower,
+    p_ever_below_upper = interval$upper,
     stringsAsFactors = FALSE
   )
 }
@@ -161,28 +199,47 @@ summarise_accounting <- function(result) {
     accounting$run <- 1L
   }
   key <- interaction(accounting$run, accounting$time, drop = TRUE, lex.order = TRUE)
+  key <- match(key, unique(key))
+  sequence <- order(key, accounting$process_index, method = "radix")
+  if (is.unsorted(sequence)) {
+    accounting <- accounting[sequence, , drop = FALSE]
+    key <- key[sequence]
+  }
   first <- !duplicated(key)
   last <- !duplicated(key, fromLast = TRUE)
-  total <- function(field) as.integer(rowsum(accounting[[field]], key, reorder = FALSE)[, 1L])
+  flows <- accounting[.accounting_columns[4:11]]
+  running <- function(delta) stats::ave(as.numeric(delta), key, FUN = cumsum)
+  n_start <- accounting$n_before[first]
+  resident <- n_start[key] - running(flows$deaths_resident + flows$removals_resident)
+  born <- running(flows$births - flows$deaths_born - flows$removals_born)
+  introduced <- running(flows$introductions - flows$deaths_introduced - flows$removals_introduced)
+  expected <- resident + born + introduced
+  broken <- resident < 0 | born < 0 | introduced < 0 | accounting$n_after != expected
+  following <- which(!first)
+  broken[following] <- broken[following] |
+    accounting$n_before[following] != accounting$n_after[following - 1L]
+  broken[is.na(broken)] <- TRUE
   out <- data.frame(
     run = accounting$run[first],
     time = accounting$time[first],
-    n_start = accounting$n_before[first],
-    births = total("births"),
-    introductions = total("introductions"),
-    deaths_resident = total("deaths_resident"),
-    deaths_born = total("deaths_born"),
-    deaths_introduced = total("deaths_introduced"),
-    removals_resident = total("removals_resident"),
-    removals_born = total("removals_born"),
-    removals_introduced = total("removals_introduced"),
-    n_end = accounting$n_after[last]
+    n_start = n_start,
+    rowsum(flows, key, reorder = FALSE),
+    n_end = accounting$n_after[last],
+    expected_end = expected[last]
   )
-  losses <- with(out, deaths_resident + deaths_born + deaths_introduced +
-    removals_resident + removals_born + removals_introduced)
-  out$reconciled <- out$n_start + out$births + out$introductions - losses == out$n_end
+  out$residual <- out$n_end - out$expected_end
+  out$reconciled <- rowsum(as.integer(broken), key, reorder = FALSE)[, 1L] == 0L
   rownames(out) <- NULL
   out
+}
+
+print.pva_ensemble <- function(x, ...) {
+  prov <- attr(x, "provenance")
+  cat(sprintf("<pva_ensemble | rows: %d | runs/member: %s | root seed: %s>\n",
+              nrow(x), if (is.null(prov$n_runs)) "?" else prov$n_runs,
+              if (is.null(prov$root_seed)) "?" else prov$root_seed))
+  NextMethod("print")
+  invisible(x)
 }
 
 .default_ensemble_summary <- function(result, row) summarise_pva(result)
@@ -271,9 +328,11 @@ run_pva_ensemble <- function(
     .rbind_frames(summaries)
   )
   rownames(out) <- NULL
+  class(out) <- c("pva_ensemble", "data.frame")
   attr(out, "provenance") <- list(
     root_seed = seed,
     n_runs = n_runs,
+    design = names(design),
     seed_by = seed_by,
     validation = validation,
     package_version = version,

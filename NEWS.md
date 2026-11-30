@@ -1,5 +1,56 @@
 # OpenPVA news
 
+## OpenPVA 2.1.0
+
+- Kinship-aware mating. `mate_min_kinship()` gives each female the least
+  related eligible male, up to `max_kinship`. `pairing_process(priority =
+  "kinship")` solves an exact assignment: the largest number of pairs that
+  `capacity` and `max_kinship` allow and, among those, the smallest total
+  kinship. With `priority = "mean_kinship"`, scarce territories go first to
+  breeders with low mean kinship to the living population. Pair kinship
+  breaks ties. Both mating rules accept `by = "patch_id"` for local mating.
+  The dense and traced stores resolve half-grid ties consistently on the
+  2^-30 comparison grid.
+- `mean_kinship()` returns each individual's mean kinship with the living
+  population. `summarise_pedigree()` adds founder genome equivalents,
+  computed from the sum of living kinships, and `kinship_matrix(against = )`
+  returns a rectangular block for two sets of IDs.
+- Optional neutral-locus gene drop: `pva_state(n_loci = )`. The engine owns
+  the genotypes and draws segregation from a stream of its own, so enabling
+  loci changes no demographic outcome of a seeded run. `summarise_markers()`,
+  `marker_founder_shares()` and `genetic_metrics()` report heterozygosity,
+  allelic richness, retention of the starting alleles and founder shares.
+  Initialization and subsequent segregation have distinct substreams even
+  for a family built inside an ensemble builder. Marker draws preserve the
+  caller's Box–Muller normal cache. Introductions bring new alleles.
+- `summarise_trajectory()` accepts metrics that are missing for extinct
+  replicates and reports `n_observed`, `n_extant` and the quartiles. All
+  replicates contribute to cumulative crossing risk and its Wilson limits.
+  `summarise_accounting()` checks each process receipt and cohort stock.
+- Correlated environments. `env_ar1()` generates anomalies that are
+  autocorrelated in time and correlated among patches or rates, with a
+  stationary start and a pivoted Cholesky factor that accepts perfect
+  synchrony. Named inputs align by component. `spatial_correlation()`
+  supplies equicorrelation or exponential distance decay. `env_trend()`
+  accepts time-indexed levels and callbacks.
+  `environment_process()` passes each variable its name as
+  `context$variable`.
+- Base-graphics `plot()` methods for `pva_run` (trajectory fan, cumulative
+  risk and accounting views) and for ensembles. `run_pva_ensemble()` now
+  returns class `pva_ensemble` with a print method. Run plots support
+  `add = TRUE`, and annotations use the plotted coordinates.
+- A vignette, "A GAPPS, Vortex and Leslie-matrix Rosetta Stone for OpenPVA",
+  built with `litedown`.
+- Traced kinship blocks use vectorised passes over the ancestor graph.
+- *Development provenance:* Developed under Barry W. Brook's direction using
+  independent multi-model sessions coordinated through `BWBrook/research-advisor`:
+  2.1.0 backbone architecture and final B5 diff audit by Anthropic Claude
+  Fable 5.2; B4 hardening, harvest integration, and R 4.1.0/CRAN verification
+  by OpenAI Codex (`gpt-6.2-astra`); cross-critique and targeted feature design
+  (`spatial_correlation()`, patch-stratified `by` mating, `add = TRUE`,
+  `print.pva_ensemble()`) from Google Gemini 4 Carbon (High); independent
+  verification and adjudication by Google Gemini 4 Neon.
+
 ## OpenPVA 2.0.1
 
 - `age_sex_rate()` now reports an error when a living individual's sex is

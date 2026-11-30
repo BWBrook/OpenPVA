@@ -38,7 +38,7 @@
 .graph_covariance <- function(graph, source, target) {
   n <- length(graph$rows)
   weight <- numeric(n + 1L)
-  weight[source] <- 1 / length(source)
+  weight[source] <- 1
   for (i in rev(graph$children)) {
     half <- 0.5 * weight[i]
     m <- graph$mother[i]
@@ -92,14 +92,48 @@
   ped
 }
 
+# Kinship of every source with every target in one pass over the graph. Each
+# step is vectorised over sources, which are taken in blocks to bound memory.
+.graph_block <- function(graph, source, target) {
+  n <- length(graph$rows)
+  out <- matrix(0, length(source), length(target))
+  size <- max(1L, 4e6 %/% (n + 1L))
+  mother <- graph$mother
+  father <- graph$father
+  b <- graph$base
+  for (first in seq.int(1L, length.out = ceiling(length(source) / size), by = size)) {
+    block <- seq.int(first, min(length(source), first + size - 1L))
+    s <- length(block)
+    weight <- matrix(0, s, n + 1L)
+    weight[cbind(seq_len(s), source[block])] <- 1
+    for (i in rev(graph$children)) {
+      half <- 0.5 * weight[, i]
+      weight[, mother[i]] <- weight[, mother[i]] + half
+      weight[, father[i]] <- weight[, father[i]] + half
+    }
+    value <- weight * rep(c(graph$d, 0), each = s)
+    if (length(b)) value[, b] <- weight[, b, drop = FALSE] %*% graph$base_K
+    for (i in graph$children) {
+      value[, i] <- value[, i] + 0.5 * (value[, mother[i]] + value[, father[i]])
+    }
+    out[block, ] <- value[, target, drop = FALSE]
+  }
+  out
+}
+
+.ancestry_block <- function(ped, a, b) {
+  if (!length(a) || !length(b)) return(matrix(0, length(a), length(b)))
+  graph <- .ancestor_graph(ped, c(a, b))
+  a <- match(a, graph$rows)
+  b <- match(b, graph$rows)
+  forward <- .graph_block(graph, a, b)
+  reverse <- if (identical(a, b)) forward else .graph_block(graph, b, a)
+  0.5 * (forward + t(reverse))
+}
+
 .ancestry_matrix <- function(ped, ids) {
   rows <- match(ids, ped$id)
-  graph <- .ancestor_graph(ped, rows)
-  local <- match(rows, graph$rows)
-  n <- length(rows)
-  out <- matrix(0, n, n)
-  for (i in seq_len(n)) out[, i] <- .graph_covariance(graph, local[i], local)
-  out
+  .ancestry_block(ped, rows, rows)
 }
 
 .initial_ancestry <- function(pop) {
@@ -108,9 +142,6 @@
   f <- match(pop$father_id, pop$id, 0L)
   if (any(m == 0L & !is.na(pop$mother_id)) || any(f == 0L & !is.na(pop$father_id))) {
     .stop("unresolvable initial parent ID: supply an aligned initial kinship matrix")
-  }
-  if (any(pop$sex[m] != "F") || any(pop$sex[f] != "M")) {
-    .stop("initial parentage has a non-female mother or non-male father")
   }
   rows <- which(m == 0L & f == 0L)
   ped <- .ancestry_base(pop$id[rows])

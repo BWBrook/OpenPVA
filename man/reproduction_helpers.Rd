@@ -7,6 +7,7 @@
 \alias{offspring_sex_bernoulli}
 \alias{mate_random}
 \alias{mate_from_field}
+\alias{mate_min_kinship}
 \title{Litter-size, offspring-sex and mating helpers}
 \usage{
 litter_poisson(mean)
@@ -20,6 +21,13 @@ offspring_sex_bernoulli(female_probability = 0.5)
 mate_random(eligible)
 
 mate_from_field(field = "mate_id", stale = c("error", "unpaired"))
+
+mate_min_kinship(
+  eligible = NULL,
+  max_kinship = Inf,
+  ties = c("random", "id"),
+  by = NULL
+)
 }
 \arguments{
 \item{mean}{Mean litter size: one number, or a function of \code{(pop, state, context, params)} returning one mean per living individual.}
@@ -28,15 +36,20 @@ mate_from_field(field = "mate_id", stale = c("error", "unpaired"))
 \item{sizes}{Distinct litter sizes of the categorical distribution.}
 \item{probabilities}{Probabilities of \code{sizes}; they must sum to one.}
 \item{female_probability}{Probability that a newborn is female.}
-\item{eligible}{Function of \code{(pop, state, context, params)} returning one logical value per living individual; males flagged TRUE can sire offspring.}
+\item{eligible}{Function of \code{(pop, state, context, params)} returning one logical value per living individual. Males flagged TRUE can sire offspring. For mate_min_kinship(), NULL makes every living male eligible.}
 \item{field}{Name of the population field holding recorded mate IDs. Initialise unpaired individuals with \code{NA_integer_}.}
 \item{stale}{How to handle a female's recorded sire ID when the sire is absent and did not depart in the current interval. The default \code{"error"} rejects that ID. With \code{"unpaired"}, reproduction treats the female as having no mate and preserves the field.}
+\item{max_kinship}{Largest admissible kinship between a female and her sire. A female with no eligible male at or below it receives \code{NA}, so she skips breeding when \code{require_mate = TRUE}.}
+\item{ties}{How \code{mate_min_kinship()} chooses among equally unrelated males: one uniform draw per living female (\code{"random"}) or the lowest identifier (\code{"id"}).}
+\item{by}{Optional population field for mating groups. Partners must share a non-missing value of this field, for example \code{"patch_id"}. The process declares the field as a requirement.}
 }
 \description{
 Building blocks for \code{\link{reproduction_process}()}. Litter size can be Poisson, bounded binomial (under-dispersed, with a maximum) or an explicit categorical distribution. \code{mate_random()} gives each female a sire drawn at random from the eligible males, so breeding is limited only when no eligible male is alive. A bounded binomial litter adds \code{min_size} to a binomial draw with \code{size - min_size} trials, giving the specified conditional mean.
 }
 \details{
 \code{mate_from_field()} reads a vector of positive integer IDs or \code{NA}. A female's living sire must be male. A sire who died or was removed earlier in the current interval still fathers her offspring in either mode. The offspring retain his ID and pedigree, and \code{newborn_fields} receives \code{NA} for his living row. With \code{stale = "unpaired"}, any other absent sire is treated as \code{NA} for this breeding event. An unpaired female skips breeding unless \code{require_mate = FALSE}, in which case her offspring have an unknown sire.
+
+\code{mate_min_kinship()} gives each female the eligible male with whom her kinship is lowest (polygyny: a male can sire several litters). It needs \code{pva_state(pedigree = TRUE)}. Kinships are compared on a grid of \eqn{2^{-30}}, so the dense and traced pedigree stores choose the same sires, and the number of random draws does not depend on the store or on the number of ties.
 }
 \value{
 A function suitable for the corresponding argument of \code{\link{reproduction_process}()}.

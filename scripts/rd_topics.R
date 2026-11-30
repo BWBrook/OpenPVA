@@ -12,6 +12,7 @@ common_arguments <- list(
   ),
   state = r"(A \code{pva_state}.)",
   field = "Name of the population field the process reads or writes.",
+  by = r"(Optional population field for mating groups. Partners must share a non-missing value of this field, for example \code{"patch_id"}. The process declares the field as a requirement.)",
   cause = r"(Label stored with the accounting event, for example \code{"natural"} or \code{"harvest"}.)",
   result = r"(A \code{pva_run} from \code{\link{run_scenario}}.)",
   validation = r"(\code{"strict"} checks every process transition (declared writes, types, engine-owned fields and cohort accounting). \code{"fast"} skips those checks and gives bit-identical output for a valid model.)",
@@ -41,13 +42,14 @@ topics <- list(
       globals = "Named list of shared dynamic values, such as the year's environmental deviates.",
       pedigree = r"(Whether the engine tracks exact pedigree inbreeding. When \code{TRUE} the population gains the engine-owned field \code{pedigree_F}.)",
       kinship = "Optional matrix of starting coancestries in population order. It takes precedence over recorded initial parentage.",
-      max_dense_kinship = "Maximum number of dense pedigree slots per replicate (default 2000). Once the required slots exceed this limit, the engine uses exact sparse ancestor tracing for the rest of that replicate, even if the population later falls below the limit."
+      max_dense_kinship = "Maximum number of dense pedigree slots per replicate (default 2000). Once the required slots exceed this limit, the engine uses exact sparse ancestor tracing for the rest of that replicate, even if the population later falls below the limit.",
+      n_loci = r"(Number of unlinked neutral loci to drop through the pedigree. The default \code{0} stores no genotypes and draws no random numbers. See \code{\link{summarise_markers}}.)"
     ),
     description = r"(The population is columnar: a named list of equal-length vectors with one element per \emph{living} individual. \code{pva_population()} builds it, \code{pva_state()} wraps it with shared globals and the identifier allocator, and \code{add_individuals()} is the only way for a process to create individuals.)",
     details = r"(Core fields are \code{id}, \code{sex}, \code{age}, \code{alive}, \code{mother_id}, \code{father_id}, \code{origin} and \code{entry_time}. The engine owns \code{id}, \code{origin} (\code{"initial"}, \code{"birth"} or \code{"introduction"}), \code{entry_time} (the interval of entry, \code{-1} for the initial population) and \code{pedigree_F}; processes cannot write them. A process records mortality by setting \code{alive} to \code{FALSE}. After each process the engine moves those records out of the living table into the optional ledger, so every process starts with living individuals only.
 
-Without a supplied matrix, initial parent IDs must resolve inside the initial population in an acyclic pedigree. Each unknown parent is an unrelated, non-inbred contribution. A newborn's inbreeding coefficient is its parents' kinship. Known parents can be living or can have died earlier in the same interval. Use \code{\link{kinship_matrix}} for living pairs in either storage mode.)",
-    value = r"(\code{pva_population()} returns the columnar population. \code{pva_state()} returns a \code{pva_state} with elements \code{population}, \code{globals}, \code{next_id}, \code{kinship} and \code{max_dense_kinship}. \code{add_individuals()} returns the state with the new records appended and \code{next_id} advanced.)",
+When pedigree or markers are enabled, an initial mother must be female and an initial father male whenever their IDs are present. Without a supplied matrix, initial parent IDs must resolve inside the initial population in an acyclic pedigree. Each unknown parent is an unrelated, non-inbred contribution. A newborn's inbreeding coefficient is its parents' kinship. Known parents can be living or can have died earlier in the same interval. Use \code{\link{kinship_matrix}} for living pairs in either storage mode.)",
+    value = r"(\code{pva_population()} returns the columnar population. \code{pva_state()} returns a \code{pva_state} with elements \code{population}, \code{globals}, \code{next_id}, \code{kinship}, \code{max_dense_kinship} and \code{markers}. \code{add_individuals()} returns the state with the new records appended and \code{next_id} advanced.)",
     examples = r"(population <- pva_population(sex = c("F", "F", "M"), age = c(3, 1, 4), patch_id = 1L)
 state <- pva_state(population, globals = list(year_quality = 1), pedigree = TRUE)
 state
@@ -162,7 +164,8 @@ summarise_pva(run_scenario(scenario), threshold = 10))"
     title = "Litter-size, offspring-sex and mating helpers",
     functions = c(
       "litter_poisson", "litter_binomial", "litter_categorical",
-      "offspring_sex_bernoulli", "mate_random", "mate_from_field"
+      "offspring_sex_bernoulli", "mate_random", "mate_from_field",
+      "mate_min_kinship"
     ),
     arguments = list(
       mean = paste0(
@@ -178,11 +181,15 @@ summarise_pva(run_scenario(scenario), threshold = 10))"
       stale = r"(How to handle a female's recorded sire ID when the sire is absent and did not depart in the current interval. The default \code{"error"} rejects that ID. With \code{"unpaired"}, reproduction treats the female as having no mate and preserves the field.)",
       eligible = paste0(
         "Function of ", callback,
-        " returning one logical value per living individual; males flagged TRUE can sire offspring."
-      )
+        " returning one logical value per living individual. Males flagged TRUE can sire offspring. For mate_min_kinship(), NULL makes every living male eligible."
+      ),
+      max_kinship = r"(Largest admissible kinship between a female and her sire. A female with no eligible male at or below it receives \code{NA}, so she skips breeding when \code{require_mate = TRUE}.)",
+      ties = r"(How \code{mate_min_kinship()} chooses among equally unrelated males: one uniform draw per living female (\code{"random"}) or the lowest identifier (\code{"id"}).)"
     ),
     description = r"(Building blocks for \code{\link{reproduction_process}()}. Litter size can be Poisson, bounded binomial (under-dispersed, with a maximum) or an explicit categorical distribution. \code{mate_random()} gives each female a sire drawn at random from the eligible males, so breeding is limited only when no eligible male is alive. A bounded binomial litter adds \code{min_size} to a binomial draw with \code{size - min_size} trials, giving the specified conditional mean.)",
-    details = r"(\code{mate_from_field()} reads a vector of positive integer IDs or \code{NA}. A female's living sire must be male. A sire who died or was removed earlier in the current interval still fathers her offspring in either mode. The offspring retain his ID and pedigree, and \code{newborn_fields} receives \code{NA} for his living row. With \code{stale = "unpaired"}, any other absent sire is treated as \code{NA} for this breeding event. An unpaired female skips breeding unless \code{require_mate = FALSE}, in which case her offspring have an unknown sire.)",
+    details = r"(\code{mate_from_field()} reads a vector of positive integer IDs or \code{NA}. A female's living sire must be male. A sire who died or was removed earlier in the current interval still fathers her offspring in either mode. The offspring retain his ID and pedigree, and \code{newborn_fields} receives \code{NA} for his living row. With \code{stale = "unpaired"}, any other absent sire is treated as \code{NA} for this breeding event. An unpaired female skips breeding unless \code{require_mate = FALSE}, in which case her offspring have an unknown sire.
+
+\code{mate_min_kinship()} gives each female the eligible male with whom her kinship is lowest (polygyny: a male can sire several litters). It needs \code{pva_state(pedigree = TRUE)}. Kinships are compared on a grid of \eqn{2^{-30}}, so the dense and traced pedigree stores choose the same sires, and the number of random draws does not depend on the store or on the number of ties.)",
     value = r"(A function suitable for the corresponding argument of \code{\link{reproduction_process}()}.)",
     examples = r"(cubs <- litter_categorical(sizes = 1:3, probabilities = c(0.2, 0.6, 0.2))
 pop <- pva_population(sex = c("F", "F", "M"), age = 6)
@@ -206,10 +213,11 @@ cubs(mothers = 1:2, pop = pop, state = NULL, context = NULL, params = NULL))"
       ),
       order = r"(How a \code{count} removal chooses individuals: at random, or lowest identifiers first.)",
       capacity = r"(Capacity: one number, or a function of \code{(state, context, params)}. For \code{ceiling_process()} the maximum number of eligible individuals; for \code{pairing_process()} the maximum number of pairs (territories).)",
-      fields = r"(Function of \code{(n, state, context, params)} returning a named list with \code{sex}, \code{age} and every non-core field (and optionally \code{mother_id} and \code{father_id}) of the \code{n} introduced individuals.)",
+      fields = r"(Function of \code{(n, state, context, params)} returning a named list with \code{sex}, \code{age} and every non-core field of the \code{n} introduced individuals. Optional \code{mother_id} and \code{father_id} must both be missing when neutral loci are enabled.)",
       creates = r"(Fields that \code{fields} initialises.)",
       source = "Label stored with the introduction event.",
-      priority = r"(Which eligible individuals obtain a pair when capacity is limiting: lowest identifiers first (\code{"id"}) or a random draw (\code{"lottery"}).)",
+      priority = r"(Pair by identifier order (\code{"id"}), random order (\code{"lottery"}), minimum total within-pair kinship (\code{"kinship"}), or minimum total breeder mean kinship followed by minimum within-pair kinship (\code{"mean_kinship"}).)",
+      max_kinship = r"(For either kinship priority, the largest admissible kinship within a pair. The default \code{Inf} admits every pair.)",
       eligible = paste0(
         "Function of ", callback,
         r"( returning one logical value per living individual. Optional (\code{NULL} means everyone) except for \code{pairing_process()}.)"
@@ -217,6 +225,7 @@ cubs(mothers = 1:2, pop = pop, state = NULL, context = NULL, params = NULL))"
       field = "Integer population field that receives each paired individual's mate identifier."
     ),
     description = r"(\code{removal_process()} takes individuals out of the population as accounted removals (harvest, culling, capture). \code{ceiling_process()} imposes a hard abundance ceiling by random deaths. \code{introduction_process()} adds individuals (supplementation, release, immigration). \code{pairing_process()} forms monogamous pairs each interval up to a capacity, leaving surplus eligible individuals as unpaired floaters; with unlimited capacity it is a pair (mate) limitation, with finite capacity a territory limit.)",
+    details = r"(\code{pairing_process()} forms a new set of pairs each time it runs. With \code{priority = "kinship"} it needs \code{pva_state(pedigree = TRUE)} and solves an exact assignment: it forms the largest number of pairs allowed by \code{capacity} and \code{max_kinship} and, among all such sets, one with the smallest sum of within-pair kinships. With \code{priority = "mean_kinship"} the same limits apply. Among maximum-size matchings, the process first minimises the summed mean kinship of the selected breeders to the entire living population, including themselves. Total within-pair kinship breaks ties. Kinships are compared on a grid of \eqn{2^{-30}}; values within eight ulp of a half-grid midpoint snap consistently across dense and traced storage. The solution uses no random numbers and equally good sets resolve by identifier order. Solving takes time cubic in the number of eligible individuals of the rarer sex.)",
     value = r"(A \code{pva_process}.)",
     examples = r"(state <- pva_state(pva_population(
   sex = rep(c("F", "M"), each = 4), age = 2, mate_id = NA_integer_
@@ -240,10 +249,20 @@ out$events[, c("process_name", "event_type", "value")])"
   environment_processes = list(
     title = "Environmental variation and catastrophes",
     functions = c(
-      "environment_process", "catastrophe_process", "beta_shapes", "shift_logit"
+      "environment_process", "env_ar1", "env_trend", "spatial_correlation", "catastrophe_process",
+      "beta_shapes", "shift_logit"
     ),
     arguments = list(
-      variables = r"(Named list of functions of \code{(state, context, params)}. Each value is written to the global of the same name, in order, so later functions can read earlier ones.)",
+      variables = r"(Named list of functions of \code{(state, context, params)}. Each value is written to the global of the same name, in order, so later functions can read earlier ones. The variable's own name is supplied as \code{context$variable}.)",
+      phi = "Lag-one autocorrelation of the anomaly, strictly between -1 and 1.",
+      cor = r"(Optional correlation matrix among the components (patches, vital rates or both). It may be singular: perfect synchrony is allowed. \code{NULL} gives independent components.)",
+      names = r"(Optional component order for the returned vector. The default uses matrix dimnames, then names on \code{sd}. Named inputs must match the component names.)",
+      level = r"(One constant, a vector indexed by successive intervals (optionally named 0, 1, ...), a matrix with one row per interval and one column per component, or a function of \code{time} accepting optional \code{dt} and \code{params}. Use a matrix or function for patch-specific levels.)",
+      patches = "Unique patch identifiers in component order.",
+      rho = "Common correlation between distinct patches, at least -1/(p-1) for p > 1 and at most 1.",
+      distances = "Symmetric, non-negative matrix of distances between patches with zero diagonal.",
+      scale = r"(Positive distance scale for \eqn{\exp(-d/\mathrm{scale})}. Use \code{Inf} for perfect synchrony.)",
+      anomaly = r"(Optional name of an environment variable listed earlier in the same \code{environment_process()}, added to the level.)",
       probability = r"(For \code{catastrophe_process()}: the per-interval probability of a catastrophe, as one number or a function of \code{(state, context, params)}. For \code{shift_logit()}: probabilities to shift.)",
       mortality = paste0(
         "Optional direct mortality applied when a catastrophe occurs: one probability, or a function of ",
@@ -251,11 +270,16 @@ out$events[, c("process_name", "event_type", "value")])"
       ),
       global = "Name of the logical global that records whether the catastrophe occurred this interval.",
       mean = "Mean of the beta distribution, in (0, 1).",
-      sd = "Standard deviation of the beta distribution.",
+      sd = r"(For \code{beta_shapes()}: standard deviation of the beta distribution. For \code{env_ar1()}: the stationary standard deviation of each component (one value, or one per component).)",
       deviation = "Deviation added on the logit scale. Structural probabilities zero and one remain fixed even under infinite shifts."
     ),
-    description = r"(\code{environment_process()} draws the interval's shared environmental conditions into globals, where rate functions read them. \code{catastrophe_process()} draws a Bernoulli catastrophe flag and can apply direct mortality. \code{beta_shapes()} converts a mean and standard deviation to beta shape parameters, and \code{shift_logit()} perturbs probabilities on the logit scale.)",
-    value = r"(The process constructors return a \code{pva_process}. \code{beta_shapes()} returns a list with \code{shape1} and \code{shape2}; \code{shift_logit()} returns probabilities.)",
+    description = r"(\code{environment_process()} draws the interval's shared environmental conditions into globals, where rate functions read them. \code{catastrophe_process()} draws a Bernoulli catastrophe flag and can apply direct mortality. \code{beta_shapes()} converts a mean and standard deviation to beta shape parameters, and \code{shift_logit()} perturbs probabilities on the logit scale. \code{env_ar1()} and \code{env_trend()} build variables for \code{environment_process()}: a temporally autocorrelated, cross-correlated anomaly and a deterministic trend or regime shift.)",
+    details = r"(\code{env_ar1()} generates \eqn{z_t = \phi z_{t-1} + \sqrt{1 - \phi^2}\,\sigma\,L\epsilon_t}, where \eqn{LL^\top} is \code{cor} and \eqn{\epsilon_t} is standard normal. The first value is drawn from the stationary distribution, so every interval has mean zero, standard deviation \code{sd} and correlation \code{cor}, and the covariance at lag \eqn{k} is \eqn{\phi^k} times the lag-zero covariance. Changing \code{phi} changes the temporal correlation while preserving the stationary standard deviations. Named standard deviations and lagged values follow the component labels. Named correlation matrices must have identical, unique row and column names. The lagged value is read from the variable's own global, so supplying that global in the initial state conditions the first interval on it. The generator draws a fixed number of normal deviates per interval and keeps no state of its own, which keeps replicates bit-identical across serial, fork and PSOCK execution.
+
+\code{spatial_correlation()} constructs a matrix for \code{cor} using a common \code{rho} across patches or exponential decay with distance.
+
+\code{env_trend()} returns the level for the current interval and, when \code{anomaly} is named, adds that interval's anomaly. Because the level is added after the autoregression, a trend or regime shift takes full effect in its own interval.)",
+    value = r"(The process constructors return a \code{pva_process}. \code{spatial_correlation()} returns a square numeric matrix. \code{env_ar1()} and \code{env_trend()} return functions for \code{variables}; their values are numeric vectors with one element per component. \code{beta_shapes()} returns a list with \code{shape1} and \code{shape2}; \code{shift_logit()} returns probabilities.)",
     examples = r"(weather <- environment_process(
   variables = list(survival_deviate = function(state, context, params) rnorm(1, 0, 0.3))
 )
@@ -271,7 +295,17 @@ state <- pva_state(
   globals = list(survival_deviate = 0, cyclone = FALSE)
 )
 set.seed(3)
-execute_processes(state, list(weather, cyclone, survival, census_process()))$census)"
+execute_processes(state, list(weather, cyclone, survival, census_process()))$census
+
+# Red noise shared by two patches (correlation 0.6) around a warming step.
+climate <- environment_process(list(
+  anomaly = env_ar1(sd = 0.3, phi = 0.5,
+                    cor = spatial_correlation(c("a", "b"), rho = 0.6)),
+  climate = env_trend(function(time) if (time >= 1) 0.5 else 0, anomaly = "anomaly")
+))
+state <- pva_state(pva_population(sex = c("F", "M"), age = 2))
+state <- execute_processes(state, list(climate), time = 0)$state
+execute_processes(state, list(climate), time = 1)$state$globals)"
   ),
   density_multipliers = list(
     title = "Density-feedback multipliers",
@@ -292,11 +326,12 @@ ceiling_density_multiplier(n, capacity = 100))"
   inbreeding = list(
     title = "Pedigree summaries and inbreeding depression",
     functions = c(
-      "summarise_pedigree", "kinship_matrix", "inbreeding_multiplier",
+      "summarise_pedigree", "kinship_matrix", "mean_kinship", "inbreeding_multiplier",
       "inbreeding_proxy_process", "sex_ratio_effective_size"
     ),
     arguments = list(
-      ids = "Distinct living IDs, in desired matrix order. Defaults to every living individual.",
+      ids = "Distinct living IDs, in the desired row order. Defaults to every living individual.",
+      against = r"(Distinct living IDs for the matrix columns, in the desired order. Defaults to \code{ids}.)",
       generation_time = "Generation time in model intervals. Required for the effective-size approximation.",
       inbreeding = "Inbreeding coefficients in [0, 1].",
       lethal_equivalents = r"(Slope \code{B} of the log-linear cost \code{exp(-B * F)}.)",
@@ -311,9 +346,9 @@ ceiling_density_multiplier(n, capacity = 100))"
       n_females = "Number of breeding females.",
       n_males = "Number of breeding males."
     ),
-    description = r"(\code{summarise_pedigree()} reports exact mean and maximum individual inbreeding, mean living kinship (including self-kinship) and gene diversity. \code{kinship_matrix(state, ids)} returns coancestry for the requested living individuals. The retained ancestry grows with the recorded pedigree. Starting animals with nonzero mutual kinship retain a covariance block. A full returned matrix requires quadratic space. \code{inbreeding_multiplier()} scales a particular fitness component by \code{exp(-B * F)} using lethal equivalents for that component and period.)",
+    description = r"(\code{summarise_pedigree()} reports exact mean and maximum individual inbreeding, mean living kinship (including self-kinship), gene diversity and founder genome equivalents, \eqn{1 / (2 \bar{K})}, where \eqn{\bar{K}} averages every living pair including each individual with itself; \eqn{N} unrelated, non-inbred founders give exactly \eqn{N}. \code{mean_kinship(state, ids)} returns each requested individual's mean kinship with every living individual, itself included. \code{kinship_matrix(state, ids, against)} returns the coancestry block for the two sets of living IDs in their supplied order. The retained ancestry grows with the recorded pedigree. Starting animals with nonzero mutual kinship retain a covariance block. A full returned matrix requires quadratic space. \code{inbreeding_multiplier()} scales a particular fitness component by \code{exp(-B * F)} using lethal equivalents for that component and period.)",
     details = r"(The scalar proxy converts per-generation drift to per-interval drift \eqn{d = 1 - (1 - 1/(2N_e))^{1/G}}, with generation time \eqn{G}. The per-generation drift is capped at one, and zero effective size leaves drift at zero. The update is \eqn{(d + (1-d)F)(1-m)^2}, where \eqn{m} is the interval's immigrant gene fraction. Initialise the target global with a coefficient in [0, 1]. An interval with introductions and no migration function raises an error in strict mode and a warning in fast mode. This scalar approximation misses F1 heterosis under supplementation. Use \code{pedigree = TRUE} to distinguish the kinships of individual matings. \code{sex_ratio_effective_size()} gives \eqn{4N_fN_m/(N_f+N_m)}.)",
-    value = r"(\code{summarise_pedigree()} returns a one-row data frame; \code{kinship_matrix()} a numeric matrix; \code{inbreeding_multiplier()} and \code{sex_ratio_effective_size()} numeric vectors; \code{inbreeding_proxy_process()} a \code{pva_process}.)",
+    value = r"(\code{summarise_pedigree()} returns a one-row data frame; \code{kinship_matrix()} a numeric matrix; \code{mean_kinship()},  \code{inbreeding_multiplier()} and \code{sex_ratio_effective_size()} numeric vectors; \code{inbreeding_proxy_process()} a \code{pva_process}.)",
     examples = r"(inbreeding_multiplier(c(0, 0.125, 0.25), lethal_equivalents = 3)
 scenario <- scenario_spec(
   name = "one_pair", n_runs = 1, n_steps = 4, seed = 2,
@@ -374,8 +409,30 @@ all(summarise_accounting(run)$reconciled))"
     description = r"(\code{summarise_pva()} reports the probability of being below the threshold at the horizon, the probability of ever falling below it (first crossing), time to threshold and final abundance, each with a Monte Carlo standard error or interval. \code{summarise_trajectory()} gives the same quantities by year. \code{summarise_accounting()} reconciles every interval by cohort.)",
     details = r"(Proportions carry a binomial Monte Carlo standard error and a 95 percent Wilson interval. The restricted mean time to threshold counts runs that never cross as reaching the horizon. Year \code{t} is the census taken in interval \code{t - 1}; year 0 is the initial census. Both risk functions apply the same year-zero and census selection. Passing the whole run checks every scheduled run and interval, including extinct replicates. A bare census table only identifies runs and times present in that table.
 
-\code{summarise_accounting()} checks \code{n_start + births + introductions - deaths - removals = n_end} for each run and interval and reports losses separately for residents, individuals born in the interval and individuals introduced in the interval.)",
-    value = r"(\code{summarise_pva()} returns a one-row data frame, \code{summarise_trajectory()} one row per year, and \code{summarise_accounting()} one row per run and interval with a logical \code{reconciled}.)"
+\code{summarise_accounting()} checks each process against the preceding receipt and the running stocks of residents, newborns and introductions. It reports losses by cohort, the expected final stock and the residual (observed minus expected). An interval reconciles only if the receipts join, stocks stay non-negative and each recorded stock agrees with the flows.
+
+\code{summarise_trajectory()} requires finite recorded abundances and accepts a missing metric only alongside \code{n_alive = 0}. Each year reports \code{n_observed} values, their 5th, 25th, 50th, 75th and 95th percentiles, and \code{n_extant} runs with positive abundance (unknown when abundance was not recorded). Cumulative risk counts observed threshold crossings among all runs, including crossings before rescue. \code{summarise_pva()} requires a finite value for every run and interval.)",
+    value = r"(\code{summarise_pva()} returns a one-row data frame, \code{summarise_trajectory()} one row per year, and \code{summarise_accounting()} one row per run and interval with a logical \code{reconciled}.)",
+    examples = r"(scenario <- scenario_spec(
+  name = "small_population", n_runs = 60, n_steps = 12, seed = 11,
+  init_fun = function() pva_population(sex = rep(c("F", "M"), 5), age = 1),
+  processes = list(
+    survival_process(0.75),
+    age_process(),
+    reproduction_process(
+      breeding_probability = 0.5, litter_size = litter_poisson(1.1),
+      offspring_sex = offspring_sex_bernoulli(0.5)
+    ),
+    census_process()
+  ),
+  initial_census = census_process()
+)
+run <- run_scenario(scenario)
+summarise_pva(run, threshold = 5)[, c("p_ever_below", "p_ever_below_lower",
+                                      "p_ever_below_upper", "final_median")]
+tail(summarise_trajectory(run, threshold = 5)[, c("year", "median", "q05", "q95",
+                                                  "p_ever_below")], 3)
+all(summarise_accounting(run)$reconciled))"
   ),
   run_pva_ensemble = list(
     title = "Run a designed ensemble of scenarios",
@@ -392,7 +449,7 @@ all(summarise_accounting(run)$reconciled))"
     ),
     description = "Separates the outer design (structure, parameters, management) from the inner Monte Carlo replicates. Each member is built, run and reduced to its summary inside a worker, so memory use does not grow with the size of the design.",
     details = r"(The builder and summary draw on a reproducible member substream. Cache entries record callback code and statically referenced inputs, package and R versions, the row, member seed, replicate count, validation mode and cache key. Member seeds are a deterministic function of \code{seed} and the design order, so the ensemble is reproducible and independent of the number of workers and of the backend.)",
-    value = r"(A data frame: the design rows, \code{member}, \code{member_seed} and the summary columns. Provenance is attached as an attribute.)",
+    value = r"(A data frame of class \code{pva_ensemble}: the design rows, \code{member}, \code{member_seed} and the summary columns. Provenance is attached as an attribute. \code{\link[=plot.pva_ensemble]{plot()}} contrasts the members.)",
     examples = r"(design <- expand.grid(survival = c(0.7, 0.9), harvest = c(0, 2))
 build <- function(row) {
   list(
@@ -447,5 +504,86 @@ state <- pva_state(pva_population(sex = rep(c("F", "M"), 10), age = 2, patch_id 
 set.seed(4)
 moved <- execute_processes(state, list(markov_dispersal_process(transition)))
 patch_counts(moved$state$population, c("north", "south")))"
+  ),
+  markers = list(
+    title = "Neutral-locus gene drop and genetic census metrics",
+    functions = c("summarise_markers", "marker_founder_shares", "genetic_metrics"),
+    arguments = list(),
+    description = r"(\code{pva_state(n_loci = L)} drops \eqn{L} unlinked neutral loci through the simulated pedigree. \code{summarise_markers()} reports heterozygosity, allelic richness and the retention of the starting population's alleles; \code{marker_founder_shares()} reports the share of the living gene pool that descends from each source individual; \code{genetic_metrics()} supplies both pedigree and marker metrics to \code{\link{census_process}()}.)",
+    details = r"(Every initial individual without recorded parents carries two unique alleles at every locus. An offspring inherits, independently at each locus, one of its mother's two copies and one of its father's two. An unknown parent contributes one new allele. Introductions must have two unknown parents and bring two novel alleles. A birth with only an unrecorded sire brings one. A parent lost earlier in the same interval still transmits its alleles. The alleles issued to the initial population are the \emph{native} alleles.
+
+Member builders, initial gene drops and subsequent segregation in each replicate use distinct L'Ecuyer substreams. When \code{init_fun} returns a prebuilt family, replicates share its initial genotypes and draw offspring independently. Repeated direct \code{pva_state(n_loci = )} calls from the same caller RNG position draw the same initial gene drop because state construction does not advance the caller's stream. Enabling neutral loci therefore leaves every demographic outcome of a seeded run unchanged, and with \code{n_loci = 0} nothing is stored or drawn. The genotypes are engine-owned: a process cannot change them. A supplied starting \code{kinship} matrix is accepted together with \code{n_loci > 0} only if recorded initial parentage reproduces it, because unique founder alleles would otherwise contradict the stated relationships.
+
+The metrics are: \code{observed_heterozygosity}, the proportion of living individual-locus genotypes with two different alleles; \code{expected_heterozygosity}, \eqn{1 - \frac{1}{L}\sum_{l,a} p_{l,a}^2} with \eqn{p} the allele frequencies among the living (no small-sample correction); \code{allelic_richness}, the mean number of distinct alleles per locus; \code{allelic_retention}, the mean proportion of native alleles still present, which later introductions cannot raise; and \code{native_share}, the proportion of living gene copies that are native. Conditional on the pedigree, expected heterozygosity has mean \eqn{1 - \bar{K}} and observed heterozygosity mean \eqn{1 - \bar{F}} when the founders are unrelated. At extinction richness is zero. Retention is zero when the initial population contributed alleles and otherwise undefined. Heterozygosity, native share and founder genome equivalents are undefined (\code{NA}).
+
+\code{genetic_metrics()} returns \code{n_alive}, then, with \code{pedigree = TRUE}, \code{mean_inbreeding}, \code{mean_kinship}, \code{gene_diversity} and \code{founder_genome_equivalents}, then the five marker metrics when \code{n_loci > 0}.)",
+    value = r"(\code{summarise_markers()} returns a one-row data frame. \code{marker_founder_shares()} returns one row per source individual with its \code{id}, whether its alleles are \code{native}, and its \code{share}; every native source is listed, including those whose alleles are lost. \code{genetic_metrics()} returns a function for the \code{metrics} argument of \code{census_process()}.)",
+    examples = r"(scenario <- scenario_spec(
+  name = "gene_drop", n_runs = 20, n_steps = 10, seed = 5,
+  init_fun = function() {
+    pva_state(pva_population(sex = rep(c("F", "M"), 4), age = 2),
+              pedigree = TRUE, n_loci = 20)
+  },
+  processes = list(
+    survival_process(0.8),
+    age_process(),
+    reproduction_process(
+      breeding_probability = function(pop, state, context, params) as.numeric(pop$age >= 2),
+      litter_size = litter_poisson(1.5),
+      offspring_sex = offspring_sex_bernoulli(0.5),
+      mate = mate_min_kinship(function(pop, state, context, params) pop$age >= 2),
+      requires = "population.age"
+    ),
+    census_process(genetic_metrics())
+  ),
+  initial_census = census_process(genetic_metrics())
+)
+run <- run_scenario(scenario, keep = c("census", "state"))
+summarise_trajectory(run, metric = "expected_heterozygosity")[
+  c(1, 11), c("year", "n_observed", "mean", "q05", "q95")]
+summarise_markers(run$states[[1]])
+head(marker_founder_shares(run$states[[1]]), 3))"
+  ),
+  plot.pva_run = list(
+    title = "Diagnostic plots of runs and ensembles",
+    functions = character(),
+    methods = c("plot.pva_run", "plot.pva_ensemble"),
+    arguments = list(
+      x = r"(A \code{pva_run} from \code{\link{run_scenario}}, or a \code{pva_ensemble} from \code{\link{run_pva_ensemble}}.)",
+      type = r"(The view to draw. \code{"trajectory"} shows central 50 and 90 percent ribbons with the median and sample replicates, \code{"risk"} shows cumulative first-crossing probability and its Wilson interval as steps or \code{"accounting"} (mean entries and losses per interval against the net change).)",
+      add = r"(Draw this run in the current panel using its existing axes and limits.)",
+      runs = "Number of individual replicate trajectories to overlay (the first ones, so no random numbers are drawn).",
+      y = "Name of the numeric summary column to contrast among ensemble members.",
+      by = "Design columns that label the members. The default uses every design column.",
+      `...` = r"(Further arguments for \code{\link[graphics]{plot.default}}, such as \code{main}, \code{ylim} or \code{log}.)"
+    ),
+    description = r"(Base-graphics views of a run or an ensemble. Each view draws one exported summary and returns it, so the numbers behind a figure are always available.)",
+    details = r"(The trajectory and risk views plot \code{\link{summarise_trajectory}()}. A metric that is missing for extinct replicates is summarised over the extant ones. The accounting view plots \code{\link{summarise_accounting}()}: births and introductions above zero, deaths and removals below, the mean net change as points, and a cross on any interval in which a replicate fails to reconcile.
+
+\code{plot.pva_ensemble()} shows one point per ensemble row with an interval: \code{<y>_lower} and \code{<y>_upper} when the summary has them (as the proportions of \code{\link{summarise_pva}()} do), otherwise 1.96 Monte Carlo standard errors from \code{<y>_mcse}.
+
+The methods preserve styling, respect the current layout and leave the plotted coordinates active for \code{abline()}, \code{lines()} or \code{legend()}. Use \code{plot(other_run, add = TRUE)} to overlay a second run. Plotting draws no random numbers.)",
+    value = r"(Invisibly, the plotted table: \code{summarise_trajectory()} for the trajectory and risk views, \code{summarise_accounting()} for the accounting view, and for an ensemble a data frame with \code{label}, \code{estimate}, \code{lower} and \code{upper}.)",
+    examples = r"(scenario <- scenario_spec(
+  name = "decline", n_runs = 60, n_steps = 15, seed = 42,
+  init_fun = function() pva_population(sex = rep(c("F", "M"), 8), age = 1),
+  processes = list(survival_process(0.85), age_process(), census_process()),
+  initial_census = census_process()
+)
+run <- run_scenario(scenario)
+plot(run, threshold = 4)
+risk <- plot(run, type = "risk", threshold = 4)
+tail(risk[, c("year", "p_ever_below", "p_ever_below_lower", "p_ever_below_upper")], 2)
+plot(run, type = "accounting")
+
+design <- data.frame(survival = c(0.75, 0.85, 0.95))
+build <- function(row) {
+  list(n_steps = 15,
+       init_fun = function() pva_population(sex = rep(c("F", "M"), 8), age = 1),
+       processes = list(survival_process(row$survival), census_process()))
+}
+ensemble <- run_pva_ensemble(design, build, n_runs = 60, seed = 7,
+  summarise = function(result, row) summarise_pva(result, threshold = 4))
+plot(ensemble))"
   )
 )

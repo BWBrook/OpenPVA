@@ -41,11 +41,13 @@ introduction_process(
 pairing_process(
   eligible,
   capacity = Inf,
-  priority = c("id", "lottery"),
+  priority = c("id", "lottery", "kinship", "mean_kinship"),
   field = "mate_id",
   name = "pairing",
   requires = character(),
-  params = list()
+  params = list(),
+  max_kinship = Inf,
+  by = NULL
 )
 }
 \arguments{
@@ -59,14 +61,19 @@ pairing_process(
 \item{requires}{Additional state paths (\code{population.<field>} or \code{globals.<name>}) read by the supplied functions; checked before a run starts.}
 \item{params}{Named list of modeller parameters, passed unchanged to every supplied function as \code{params}.}
 \item{capacity}{Capacity: one number, or a function of \code{(state, context, params)}. For \code{ceiling_process()} the maximum number of eligible individuals; for \code{pairing_process()} the maximum number of pairs (territories).}
-\item{fields}{Function of \code{(n, state, context, params)} returning a named list with \code{sex}, \code{age} and every non-core field (and optionally \code{mother_id} and \code{father_id}) of the \code{n} introduced individuals.}
+\item{fields}{Function of \code{(n, state, context, params)} returning a named list with \code{sex}, \code{age} and every non-core field of the \code{n} introduced individuals. Optional \code{mother_id} and \code{father_id} must both be missing when neutral loci are enabled.}
 \item{creates}{Fields that \code{fields} initialises.}
 \item{source}{Label stored with the introduction event.}
-\item{priority}{Which eligible individuals obtain a pair when capacity is limiting: lowest identifiers first (\code{"id"}) or a random draw (\code{"lottery"}).}
+\item{priority}{Pair by identifier order (\code{"id"}), random order (\code{"lottery"}), minimum total within-pair kinship (\code{"kinship"}), or minimum total breeder mean kinship followed by minimum within-pair kinship (\code{"mean_kinship"}).}
 \item{field}{Integer population field that receives each paired individual's mate identifier.}
+\item{max_kinship}{For either kinship priority, the largest admissible kinship within a pair. The default \code{Inf} admits every pair.}
+\item{by}{Optional population field for mating groups. Partners must share a non-missing value of this field, for example \code{"patch_id"}. The process declares the field as a requirement.}
 }
 \description{
 \code{removal_process()} takes individuals out of the population as accounted removals (harvest, culling, capture). \code{ceiling_process()} imposes a hard abundance ceiling by random deaths. \code{introduction_process()} adds individuals (supplementation, release, immigration). \code{pairing_process()} forms monogamous pairs each interval up to a capacity, leaving surplus eligible individuals as unpaired floaters; with unlimited capacity it is a pair (mate) limitation, with finite capacity a territory limit.
+}
+\details{
+\code{pairing_process()} forms a new set of pairs each time it runs. With \code{priority = "kinship"} it needs \code{pva_state(pedigree = TRUE)} and solves an exact assignment: it forms the largest number of pairs allowed by \code{capacity} and \code{max_kinship} and, among all such sets, one with the smallest sum of within-pair kinships. With \code{priority = "mean_kinship"} the same limits apply. Among maximum-size matchings, the process first minimises the summed mean kinship of the selected breeders to the entire living population, including themselves. Total within-pair kinship breaks ties. Kinships are compared on a grid of \eqn{2^{-30}}; values within eight ulp of a half-grid midpoint snap consistently across dense and traced storage. The solution uses no random numbers and equally good sets resolve by identifier order. Solving takes time cubic in the number of eligible individuals of the rarer sex.
 }
 \value{
 A \code{pva_process}.

@@ -38,6 +38,45 @@ test_that("viability summaries follow their definitions", {
   expect_error(summarise_pva(census_fixture()[-3L, ]), "exactly once per interval")
 })
 
+test_that("extinct and rescued runs retain their observed threshold crossings", {
+  census <- expand.grid(run = 1:3, time = 0:3)
+  census$phase <- "interval"
+  census$process_name <- "census"
+  census$n_alive <- c(2, 1, 2, 0, 0, 0, 2, 0, 1, 1, 2, 0)
+  census$he <- c(0.2, 0.8, 0.6, NA, NA, NA, 0.7, NA, 0.3, 0.8, 0.75, NA)
+  genetics <- summarise_trajectory(census, "he", 0.5)
+  expect_identical(genetics$n_extant, c(3L, 0L, 2L, 2L))
+  expect_identical(genetics$n_observed, genetics$n_extant)
+  expect_equal(genetics$p_below, c(1/3, NA, 1/2, 0))
+  expect_equal(genetics$p_ever_below, c(1/3, 1/3, 2/3, 2/3))
+  expect_equal(c(genetics$q25[3L], genetics$median[3L], genetics$q75[3L]), c(0.4, 0.5, 0.6))
+  expect_true(all(is.na(genetics[2L, c("mean", "mcse", "q05", "q25", "median", "q75", "q95")])))
+  abundance <- summarise_trajectory(census)
+  expect_identical(abundance$n_extant, genetics$n_extant)
+  expect_identical(abundance$n_observed, rep(3L, 4L))
+  expect_identical(abundance$p_ever_below, c(0, 1, 1, 1))
+  expect_identical(abundance$p_ever_below_lower[1L], 0)
+  expect_identical(abundance$p_ever_below_upper[2:4], rep(1, 3L))
+  expect_equal(abundance$p_ever_below_upper[1L], 0.5614970, tolerance = 1e-6)
+  bad <- census
+  bad$he[1L] <- NA_real_
+  expect_error(summarise_trajectory(bad, "he"), "n_alive = 0")
+  for (value in c(Inf, NaN)) {
+    bad <- census
+    bad$he[4L] <- value
+    expect_error(summarise_trajectory(bad, "he"), "finite")
+  }
+  bad <- census
+  bad$n_alive[1L] <- NA_real_
+  expect_error(summarise_trajectory(bad), "n_alive must be finite")
+  expect_error(summarise_trajectory(bad, "he"), "n_alive must be finite")
+  bad <- census
+  bad$n_alive <- NULL
+  expect_error(summarise_trajectory(bad, "he"), "n_alive = 0")
+  bad$reading <- seq_len(nrow(bad))
+  expect_true(all(is.na(summarise_trajectory(bad, "reading")$n_extant)))
+})
+
 test_that("interval accounting reconciles by cohort", {
   result <- run_scenario(pedigree_scenario(n_runs = 3L, n_steps = 6L, seed = 1L))
   accounting <- summarise_accounting(result)
@@ -52,6 +91,36 @@ test_that("interval accounting reconciles by cohort", {
   expect_error(summarise_accounting(run_scenario(
     pedigree_scenario(1L, 1L, 1L), keep = "census"
   )), "accounting rows")
+})
+
+test_that("balanced interval totals cannot conceal broken process receipts or cohort stocks", {
+  ledger <- data.frame(
+    time = 0L, process_index = 1:3, n_before = c(2L, 1L, 2L),
+    births = c(0L, 1L, 0L), introductions = 0L, deaths_resident = c(1L, 0L, 0L),
+    deaths_born = 0L, deaths_introduced = 0L, removals_resident = 0L,
+    removals_born = 0L, removals_introduced = 0L, n_after = c(1L, 2L, 2L)
+  )
+  good <- summarise_accounting(ledger)
+  expect_true(good$reconciled)
+  expect_identical(summarise_accounting(ledger[3:1, ]), good)
+  discontinuous <- ledger
+  discontinuous$n_before[2L] <- 2L
+  discontinuous$n_after[2L] <- 3L
+  receipts <- summarise_accounting(discontinuous)
+  expect_equal(receipts$residual, 0)
+  expect_false(receipts$reconciled)
+  for (cohort in c("born", "introduced")) {
+    wrong <- ledger
+    wrong[[paste0("deaths_", cohort)]] <- wrong$deaths_resident
+    wrong$deaths_resident <- 0L
+    if (cohort == "introduced") {
+      wrong$introductions <- wrong$births
+      wrong$births <- 0L
+    }
+    receipts <- summarise_accounting(wrong)
+    expect_equal(receipts$residual, 0)
+    expect_false(receipts$reconciled)
+  }
 })
 
 test_that("initial observations agree across summaries and full runs enforce their design", {

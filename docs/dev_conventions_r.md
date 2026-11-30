@@ -52,6 +52,9 @@ so PSOCK workers load the same code as the parent. Build and check in a
 temporary directory:
 
 ```sh
-R CMD build --no-build-vignettes .
-R CMD check --as-cran --no-manual OpenPVA_*.tar.gz
+R CMD build .
+R CMD check --as-cran OpenPVA_*.tar.gz
 ```
+
+The build runs the `litedown` vignette, which must stay deterministic and
+finish in well under 15 seconds.
