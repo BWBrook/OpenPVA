@@ -108,17 +108,25 @@ OpenPVA is not:
   or every available feature;
 - currently a GUI product or a new modelling language.
 
-## Current decision boundary
+## Current status and decision boundary
 
-OpenPVA 2.0.0 keeps the lifecycle contract and replaces the engine's internals:
-columnar state of living individuals, cohort-level accounting, engine-owned
-exact pedigree inbreeding, serial, fork and PSOCK execution, and the PVA
-essentials (removal, environmental variation, catastrophes, density feedback,
-pairing and territories, inbreeding depression, viability summaries and
-designed ensembles) as ordinary processes and helpers.
-`docs/design/lifecycle_process_contract.md` is the engine contract. Empirical
-parameterisation, marker genetics, observation models and management inference
-remain later goals.
+OpenPVA 2.2+ implements the full `GAPPS++` core engine in pure base R:
+columnar living-state storage, strict cohort-level accounting, exact conditional
+pedigree inbreeding (dense kinship store switching automatically to
+level-batched sparse ancestor tracing), optional non-perturbing neutral-locus
+gene drop, kinship-aware and seasonal mating with engine-owned cross-interval
+sire retention, temporally and spatially correlated environmental variation,
+catastrophes, density feedback, inbreeding depression, successive weighted
+management and individual state assignments, isolated-stream imperfect surveys
+with observation-based quotas, analytical female life tables, expected minimum
+abundance, designed ensembles, serial/fork/PSOCK L'Ecuyer-CMRG bit-parity, and
+base-graphics plotting. `docs/design/lifecycle_process_contract.md` is the
+engine contract.
+
+Empirical parameterisation, formal hindcasting, structured global sensitivity
+wrappers, and external calibration workflows remain deliberately outside the
+core execution loop and compose around `run_scenario()` and
+`run_pva_ensemble()`.
 
 Current capabilities and historical roadmaps are evidence about the starting
 point, not the authority for product direction. This document is the authority.
