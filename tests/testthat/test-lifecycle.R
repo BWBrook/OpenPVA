@@ -228,7 +228,7 @@ test_that("Layer 4 UX fixes: shift_logit handles empty ifelse(), ensemble subset
   cap$cols <- NULL
   suppressMessages(trace(
     graphics::segments,
-    tracer = bquote(.(cap)$cols <- col),
+    tracer = bquote(assign("cols", col, envir = .(cap))),
     print = FALSE
   ))
   on.exit(suppressMessages(untrace(graphics::segments)), add = TRUE)
@@ -281,7 +281,7 @@ test_that("Astra challenge regressions: pva_lifecycle subsetting, N_end label, r
   cap_w$widths <- numeric()
   suppressMessages(trace(
     OpenPVA:::.draw_rounded_box,
-    tracer = bquote(.(cap_w)$widths <- c(.(cap_w)$widths, x1 - x0)),
+    tracer = bquote(assign("widths", c(get("widths", envir = .(cap_w)), x1 - x0), envir = .(cap_w))),
     print = FALSE
   ))
   on.exit(suppressMessages(untrace(OpenPVA:::.draw_rounded_box)), add = TRUE)
