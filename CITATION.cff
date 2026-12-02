@@ -1,13 +1,13 @@
 cff-version: 1.2.0
 message: "If you use OpenPVA, please cite it as below."
 title: "OpenPVA: Composable Individual-Based Population Viability Analysis"
-version: 2.1.0
-date-released: 2026-11-30
-doi: "10.5281/zenodo.24667167"
+version: 2.2.0
+date-released: 2026-12-02
+doi: "10.5281/zenodo.24735141"
 identifiers:
   - type: doi
-    value: "10.5281/zenodo.24667167"
-    description: "Version 2.1.0 Zenodo archive"
+    value: "10.5281/zenodo.24735141"
+    description: "Version 2.2.0 Zenodo archive"
   - type: doi
     value: "10.5281/zenodo.24521838"
     description: "Concept DOI for all versions of OpenPVA"
