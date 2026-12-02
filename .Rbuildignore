@@ -5,6 +5,8 @@
 ^INPUT\.md$
 ^CONTRIBUTING\.md$
 ^scripts$
+^site$
+^_site$
 ^study$
 ^output$
 ^references$

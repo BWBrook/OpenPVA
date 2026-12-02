@@ -1,0 +1,10 @@
+---
+title: "Function reference"
+subtitle: "All 60 exported functions and S3 methods grouped by ecological role"
+---
+
+```{r, include = FALSE}
+litedown::reactor(echo = FALSE)
+```
+
+`{r} litedown::pkg_manual(toc = FALSE, number_sections = FALSE)`

@@ -1,0 +1,34 @@
+site:
+  rebuild: "always"
+  exclude: ["code.Rmd", "playground"]
+  manual:
+    State & Process Contract:
+      desc: Living-state constructors, individual allocation, and the ordered process execution contract.
+      contents: [pva_state, pva_process]
+    Demography, Life Tables & Mating:
+      desc: Core vital-rate processes, litter and sex helpers, age-sex rate tables, and deterministic life-table projections.
+      contents: [demography_processes, reproduction_helpers, age_sex_rate, life_table_metrics]
+    Environment, Density & Space:
+      desc: Correlated environmental anomalies, catastrophes, density multipliers, and discrete-patch dispersal.
+      contents: [environment_processes, density_multipliers, spatial]
+    Management, Surveys & Adaptive Control:
+      desc: Targeted removals, ceilings, introductions, individual assignments, seasonal mating, and substream-5 imperfect surveys.
+      contents: [management_processes, survey_processes]
+    Genetics, Pedigree & Neutral Markers:
+      desc: Exact conditional pedigree kinship, inbreeding depression, and non-perturbing neutral-locus gene drop.
+      contents: [inbreeding, markers]
+    Execution, Ensembles & Summaries:
+      desc: Replicated scenario execution, designed multi-factor ensembles, viability risk, EMA, and cohort accounting.
+      contents: [scenario, run_pva_ensemble, summaries]
+    Visualisation & Printing:
+      desc: Base-graphics trajectory, cumulative-risk, accounting, and ensemble plots, plus object print methods.
+      contents: [plot.pva_run, print.pva_state]
+
+output:
+  html:
+    meta:
+      css: ["default", "@site", "custom.css"]
+      include_after: "_footer.md"
+    options:
+      number_sections: false
+      toc: false
