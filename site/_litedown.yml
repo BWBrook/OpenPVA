@@ -21,8 +21,8 @@ site:
       desc: Replicated scenario execution, designed multi-factor ensembles, viability risk, EMA, and cohort accounting.
       contents: [scenario, run_pva_ensemble, summaries]
     Visualisation & Printing:
-      desc: Base-graphics trajectory, cumulative-risk, accounting, and ensemble plots, plus object print methods.
-      contents: [plot.pva_run, print.pva_state]
+      desc: Base-graphics trajectory, risk, accounting, ensemble and lifecycle flow diagrams, Mermaid/DOT export, plus print and subset methods.
+      contents: [plot.pva_run, lifecycle, print.pva_state]
 
 output:
   html:

@@ -66,10 +66,12 @@ cat(sprintf(
     <dd>None (pure R)</dd>
     <dt>Author</dt>
     <dd>Barry W. Brook</dd>
+    <dt>Agents</dt>
+    <dd>Gemini 4 Neon (lead), Gemini 4 Carbon, GPT-6.2 Astra, Fable 5.2, Opus 5.5</dd>
     <dt>Links</dt>
     <dd><a href="https://github.com/BWBrook/OpenPVA">GitHub repository</a><br/>
         <a href="https://github.com/BWBrook/OpenPVA/issues">Report an issue</a><br/>
-        <a href="manual.html">Function reference (60 exports)</a><br/>
+        <a href="manual.html">Function reference (62 exports)</a><br/>
         <a href="articles.html">Vignettes &amp; examples</a></dd>
   </dl>',
   desc$Version

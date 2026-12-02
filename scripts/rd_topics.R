@@ -632,5 +632,49 @@ build <- function(row) {
 ensemble <- run_pva_ensemble(design, build, n_runs = 60, seed = 7,
   summarise = function(result, row) summarise_pva(result, threshold = 4))
 plot(ensemble))"
+  ),
+  lifecycle = list(
+    title = "Inspect and diagram a model lifecycle",
+    functions = c("describe_lifecycle", "format_lifecycle"),
+    methods = c("plot.pva_scenario", "plot.pva_lifecycle"),
+    arguments = list(
+      x = r"(A \code{pva_scenario} from \code{\link{scenario_spec}()}, a \code{pva_run} from \code{\link{run_scenario}()}, a \code{pva_lifecycle} from \code{describe_lifecycle()}, or an ordered list of \code{\link{pva_process}()} objects.)",
+      state = r"(Optional \code{\link{pva_state}()} object used to annotate the summary and diagram with starting abundance, pedigree tracking, neutral loci and \code{mate_field} without invoking \code{init_fun()}.)",
+      format = r"(Output format for \code{format_lifecycle()}: \code{"text"} for a console summary, \code{"mermaid"} for a Mermaid flowchart or \code{"dot"} for Graphviz DOT.)",
+      show_flows = r"(Whether to draw dashed inter-process data-flow arcs inferred from declared \code{writes} and \code{requires} fields. \code{TRUE} (the default) suppresses broadcast \code{population.age} fans when three or more steps read age; use \code{"all"} to draw every arc or \code{FALSE} to omit arcs.)",
+      main = r"(Optional title for the lifecycle diagram.)",
+      `...` = r"(Reserved for future graphical extensions.)"
+    ),
+    description = r"(Translate any OpenPVA process list, scenario or run into an ordered audit table, a base-graphics node-and-edge lifecycle flow diagram or a Mermaid/Graphviz specification. Inspection draws no random numbers.)",
+    details = r"(\code{describe_lifecycle()} classifies each process into an ecological role (\code{environment}, \code{demography}, \code{spatial}, \code{management}, \code{survey}, \code{census} or \code{custom}) and infers inter-process data flows from declared \code{writes} and \code{requires} paths. A field required before it is written later in the same interval is recorded as a \code{carryover} dependency for the next interval.
+
+\code{plot.pva_scenario()} and \code{plot.pva_lifecycle()} render a pure-base-R node-and-edge flow diagram: a single left-to-right row for up to five interval processes, or a two-row clockwise cycle for six or more processes, with dashed data-flow arcs and an interval-return loop.
+
+\code{format_lifecycle()} returns a single character string ready to paste into Markdown/Quarto (\code{"mermaid"}), Graphviz (\code{"dot"}) or plain-text reports (\code{"text"}).)",
+    value = r"(\code{describe_lifecycle()} returns a data frame of class \code{pva_lifecycle} with one row per ordered step and \code{"edges"} and \code{"metadata"} attributes. \code{format_lifecycle()} returns a length-one character string. \code{plot.pva_scenario()} and \code{plot.pva_lifecycle()} return the \code{pva_lifecycle} object invisibly.)",
+    examples = r"(scenario <- scenario_spec(
+  name = "island-adaptive", n_runs = 50, n_steps = 20, seed = 1,
+  init_fun = function() pva_population(sex = rep(c("F", "M"), 8), age = 2),
+  processes = list(
+    environment_process(list(env = env_ar1(sd = 0.3, phi = 0.4))),
+    survival_process(
+      function(pop, state, context, params) shift_logit(0.85, state$globals$env),
+      requires = "globals.env"
+    ),
+    age_process(),
+    survey_process(0.7, field = "obs"),
+    introduction_process(
+      count = survey_quota(function(obs, state, context, params) as.integer(obs$count < 10L),
+                           field = "obs", on_skip = 0L),
+      fields = function(n, state, context, params) list(sex = rep("F", n), age = rep(2L, n))
+    ),
+    census_process()
+  ),
+  initial_census = census_process()
+)
+lc <- describe_lifecycle(scenario)
+lc
+plot(scenario)
+cat(format_lifecycle(scenario, "mermaid"), "\n"))"
   )
 )

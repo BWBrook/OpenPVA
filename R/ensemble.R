@@ -236,6 +236,18 @@ summarise_accounting <- function(result) {
   out
 }
 
+`[.pva_ensemble` <- function(x, ...) {
+  prov <- attr(x, "provenance")
+  out <- NextMethod("[")
+  if (is.data.frame(out) && !is.null(prov)) {
+    attr(out, "provenance") <- prov
+    if (!inherits(out, "pva_ensemble")) {
+      class(out) <- c("pva_ensemble", class(out))
+    }
+  }
+  out
+}
+
 print.pva_ensemble <- function(x, ...) {
   prov <- attr(x, "provenance")
   cat(sprintf("<pva_ensemble | rows: %d | runs/member: %s | root seed: %s>\n",
