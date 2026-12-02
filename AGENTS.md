@@ -12,7 +12,7 @@ OpenPVA is a modern, open-R descendant of the GAPPS construction philosophy—bu
 so conservation biologists (and their AI agents) can compose transparent,
 inspectable, individual-based Population Viability Analyses in ordinary R.
 
-## Core architecture (OpenPVA 2.2.0)
+## Core architecture (OpenPVA 2.3.0)
 
 - **One unified, pure-base-R engine:** `NeedsCompilation: no`, `Depends: R (>= 4.1.0)`,
   and runtime `Imports` restricted to base/recommended packages (`codetools`,

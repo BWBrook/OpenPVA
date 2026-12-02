@@ -108,11 +108,13 @@ If a custom process forgets its `removal` event or mutates an undeclared field, 
 | **Environment & space** | `environment_process()`, `env_ar1()`, `spatial_correlation()`, `env_trend()`, `catastrophe_process()`, `dispersal_process()`, `markov_dispersal_process()`, `shift_logit()`, `qbeta_norm()` |
 | **Management & MSE** | `removal_process()`, `ceiling_process()`, `introduction_process()`, `assign_process()`, `survey_process()` (isolated substream 5), `survey_quota()` |
 | **Genetics & life tables** | `kinship_matrix()`, `mean_kinship()`, `summarise_pedigree()`, `summarise_markers()`, `marker_founder_shares()`, `genetic_metrics()`, `inbreeding_multiplier()`, `inbreeding_proxy_process()`, `life_table_metrics()` |
-| **Execution, summaries & plots** | `scenario_spec()`, `run_scenario()`, `run_pva_ensemble()`, `summarise_pva()` (risk, EMA, MCSE), `summarise_trajectory()`, `summarise_accounting()`, `plot()` |
+| **Execution, summaries & plots** | `scenario_spec()`, `run_scenario()`, `run_pva_ensemble()`, `summarise_pva()` (risk, EMA, MCSE), `summarise_trajectory()`, `summarise_accounting()`, `describe_lifecycle()`, `format_lifecycle()`, `plot()` |
 
 ## Examples & documentation
 
+- **Visual workflow walkthrough:** `vignette("workflow", package = "OpenPVA")` (lifecycle diagrams, life-table checks, accounting, adaptive surveys, ensembles & genetics)
 - **GAPPS / Vortex / Leslie translation guide:** `vignette("rosetta", package = "OpenPVA")`
+- **Agent modelling guide:** [For AI agents & script authors](https://github.com/BWBrook/OpenPVA/blob/main/docs/for-agents.md)
 - **Grizzly bear seasonal lifecycle:** summer mating (`mating_process()`), autumn harvest, cross-interval sire retention, winter birth, and 3-year maternal dependency — [Grizzly model](https://github.com/BWBrook/OpenPVA/blob/main/inst/examples/grizzly/README.md)
 - **Lord Howe Island woodhen recovery:** sex-specific survival, shared environmental stochasticity, territorial pairing, captive releases, and parameter-evidence table — [Woodhen model](https://github.com/BWBrook/OpenPVA/blob/main/inst/examples/woodhen/README.md)
 - **Design & heritage documents:** [Vision and scope](https://github.com/BWBrook/OpenPVA/blob/main/docs/vision_and_scope.md) · [Lifecycle-process contract](https://github.com/BWBrook/OpenPVA/blob/main/docs/design/lifecycle_process_contract.md) · [Public API](https://github.com/BWBrook/OpenPVA/blob/main/docs/reference/public_api.md) · [GAPPS heritage](https://github.com/BWBrook/OpenPVA/blob/main/docs/gapps_heritage.md) · [GAPPS evidence review](https://github.com/BWBrook/OpenPVA/blob/main/docs/literature/gapps_evidence_review.md)

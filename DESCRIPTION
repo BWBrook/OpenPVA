@@ -1,6 +1,6 @@
 Package: OpenPVA
 Title: Composable Individual-Based Population Viability Analysis
-Version: 2.2.0
+Version: 2.3.0
 Authors@R: 
     person("Barry W.", "Brook", email = "barry.brook@utas.edu.au",
            role = c("aut", "cre", "cph"))
@@ -19,8 +19,8 @@ Description: An execution engine for individual-based population viability
     report heterozygosity, allelic retention and founder representation.
     Ensemble helpers separate structural and parametric designs from Monte
     Carlo replicates and report viability summaries with Monte Carlo
-    standard errors, and base-graphics plot methods display trajectories,
-    risk and accounting.
+    standard errors, and base-graphics plot methods display lifecycle flow
+    diagrams, trajectories, risk, accounting and ensemble contrasts.
 License: MIT + file LICENSE
 Encoding: UTF-8
 Depends: R (>= 4.1.0)

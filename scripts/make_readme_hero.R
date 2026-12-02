@@ -211,10 +211,12 @@ graphics::legend(
 )
 
 # Panel C: Management ensemble contrast
+cols <- c(col_sq, col_ar, col_an)
 plot(
   ens,
   y = "p_ever_below",
   by = "label",
+  col = cols,
   ylim = c(0, 0.92),
   xlab = "",
   ylab = sprintf("40-yr quasi-extinction risk (N < %d)", threshold),
@@ -222,10 +224,7 @@ plot(
   xaxt = "n"
 )
 graphics::grid(nx = NA, ny = NULL, col = "grey92", lty = 1)
-cols <- c(col_sq, col_ar, col_an)
 pos <- seq_len(nrow(ens))
-graphics::segments(pos, ens$p_ever_below_lower, pos, ens$p_ever_below_upper, col = cols, lwd = 2.8)
-graphics::points(pos, ens$p_ever_below, pch = 21, bg = "white", col = cols, lwd = 2.4, cex = 1.55)
 graphics::axis(1L, at = pos, labels = c("Status\nquo", "Survey-\ntriggered", "Fixed 15-yr\nrelease"),
                tick = FALSE, line = 0.4, cex.axis = 0.86)
 graphics::text(

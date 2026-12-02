@@ -1,5 +1,32 @@
 # OpenPVA news
 
+## OpenPVA 2.3.0
+
+- Visual lifecycle translation and inspection: `describe_lifecycle()` audits any
+  `pva_scenario`, `pva_run`, or process list into an ordered `pva_lifecycle`
+  data frame classifying ecological roles and inter-process data flows
+  (`same_interval` and `carryover`). `plot()` on a `pva_scenario` or
+  `pva_lifecycle` draws a pure-base-R node-and-edge lifecycle flow diagram
+  (single row up to 5 steps, two-row clockwise loop for 6+ steps).
+  `format_lifecycle()` exports plain-text summaries, Mermaid flowcharts, and
+  Graphviz DOT specifications without perturbing the RNG.
+- Presentation, documentation, and site infrastructure: added the OpenPVA hex
+  logo (`man/figures/logo.png` / `scripts/logo.svg`), reproducible 3-panel
+  README hero graphic (`scripts/make_readme_hero.R`), refreshed `README.md`,
+  Zenodo Concept DOI in `inst/CITATION`, updated `docs/vision_and_scope.md`,
+  an agent-first modelling guide (`docs/for-agents.md`), a new visual workflow
+  vignette (`vignette("workflow", package = "OpenPVA")`), and a self-contained
+  `litedown::pkg_site()` documentation site (`site/`, `scripts/build_site.R`,
+  GitHub Pages workflow).
+- Ergonomic fixes: `shift_logit()` now accepts empty `logical(0)` from `ifelse()`
+  when an extinct replicate hits `N == 0` while keeping strict validation on
+  non-empty inputs; `[.pva_ensemble` preserves provenance attributes across
+  data-frame subsetting; and `plot.pva_ensemble()` honours scalar or per-member
+  `col`.
+- *Development provenance:* Developed iteratively in-house by Barry W. Brook
+  and Google Gemini 4 Neon (presentation, visual inspection, documentation,
+  and UX polish on top of the frozen `2.2.0` simulation core).
+
 ## OpenPVA 2.2.0
 
 - Target removals, ceilings, translocations and individual treatments with
