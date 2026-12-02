@@ -18,22 +18,12 @@ grizzly_initial_state <- function() {
 }
 
 grizzly_summer_mating <- function(parameters) {
-  OpenPVA::pva_process(
+  OpenPVA::mating_process(
     name = "summer_mating", params = parameters,
-    requires = c("population.age", "population.sex", "population.mother_id"),
-    writes = "population.mate_id",
-    run = function(state, context, params) {
-      pop <- state$population
+    requires = c("population.age", "population.mother_id"),
+    eligible = function(pop, state, context, params) {
       carers <- pop$mother_id[pop$age < params$weaning_age]
-      mature <- pop$age >= params$maturity_age
-      females <- which(mature & pop$sex == "F" & !(pop$id %in% carers))
-      males <- which(mature & pop$sex == "M")
-      sire <- rep(NA_integer_, length(pop$id))
-      if (length(females) && length(males)) {
-        sire[females] <- pop$id[males[sample.int(length(males), length(females), replace = TRUE)]]
-      }
-      state$population$mate_id <- sire
-      OpenPVA::pva_result(state, OpenPVA::pva_events("mated_females", sum(!is.na(sire))))
+      pop$age >= params$maturity_age & (pop$sex == "M" | !(pop$id %in% carers))
     }
   )
 }

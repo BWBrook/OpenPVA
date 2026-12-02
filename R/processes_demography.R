@@ -143,18 +143,53 @@ litter_categorical <- function(sizes, probabilities) {
       any(sizes != floor(sizes)) || anyDuplicated(sizes)) {
     .stop("sizes must be unique non-negative whole numbers")
   }
-  if (!is.numeric(probabilities) || length(probabilities) != length(sizes) ||
-      anyNA(probabilities) || any(probabilities < 0) ||
-      abs(sum(probabilities) - 1) > 1e-12) {
-    .stop("probabilities must be non-negative, match sizes and sum to 1")
-  }
   sizes <- as.integer(sizes)
+  check <- function(p, n = NULL) {
+    shared <- is.null(n) || is.null(dim(p))
+    valid_shape <- if (shared) {
+      length(p) == length(sizes)
+    } else {
+      is.matrix(p) && nrow(p) == n && ncol(p) == length(sizes)
+    }
+    if (!valid_shape || !is.numeric(p) || any(!is.finite(p)) || any(p < 0)) {
+      .stop("probabilities must be finite, non-negative and match sizes and population rows")
+    }
+    totals <- if (shared) sum(p) else rowSums(p)
+    if (any(abs(totals - 1) > 1e-12)) .stop("litter probabilities must sum to 1")
+    totals
+  }
+  if (!is.function(probabilities)) {
+    check(probabilities)
+    return(function(mothers, pop, state, context, params) {
+      sizes[sample.int(length(sizes), length(mothers), replace = TRUE, prob = probabilities)]
+    })
+  }
   function(mothers, pop, state, context, params) {
-    sizes[sample.int(length(sizes), length(mothers), replace = TRUE, prob = probabilities)]
+    p <- probabilities(pop, state, context, params)
+    totals <- check(p, length(pop$id))
+    if (!is.matrix(p)) {
+      return(sizes[sample.int(length(sizes), length(mothers), replace = TRUE, prob = p)])
+    }
+    draw <- stats::runif(length(mothers)) * totals[mothers]
+    cumulative <- numeric(length(mothers))
+    category <- rep.int(1L, length(mothers))
+    for (j in seq_len(length(sizes) - 1L)) {
+      cumulative <- cumulative + p[mothers, j]
+      category <- category + (draw >= cumulative)
+    }
+    sizes[category]
   }
 }
 
 offspring_sex_bernoulli <- function(female_probability = 0.5) {
+  if (is.function(female_probability)) {
+    return(function(mothers, pop, state, context, params) {
+      p <- female_probability(pop, state, context, params)
+      if (!is.null(dim(p))) .stop("female_probability must return a scalar or vector")
+      p <- .per_individual(p, length(pop$id), "female_probability", 0, 1)
+      ifelse(stats::runif(length(mothers)) < p[mothers], "F", "M")
+    })
+  }
   if (!is.numeric(female_probability) || length(female_probability) != 1L ||
       is.na(female_probability) || female_probability < 0 || female_probability > 1) {
     .stop("female_probability must be one number in [0, 1]")
@@ -194,8 +229,9 @@ mate_from_field <- function(field = "mate_id", stale = c("error", "unpaired")) {
     rows <- match(ids, pop$id)
     if (stale == "error") {
       absent <- pop$sex == "F" & is.na(rows) & !is.na(ids)
-      if (any(absent) && !all(ids[absent] %in% context$departed_males)) {
-        .stop("recorded sire must be a living male or one lost earlier in this interval")
+      retained <- if (identical(field, state$sires$field)) state$sires$records$id
+      if (any(absent) && !all(ids[absent] %in% c(context$departed_males, retained))) {
+        .stop("recorded sire must be a living male, a male lost this interval or a retained sire")
       }
     }
     rows
@@ -268,9 +304,13 @@ reproduction_process <- function(
         .stop("mate returned a row that is not male for a female")
       }
       father_id <- pop$id[as.integer(father)]
-      if (!is.null(params$mate_field) && length(context$departed_males)) {
+      departed_ids <- context$departed_males
+      if (!is.null(state$sires) && identical(params$mate_field, state$sires$field)) {
+        departed_ids <- c(departed_ids, state$sires$records$id)
+      }
+      if (!is.null(params$mate_field) && length(departed_ids)) {
         recorded <- pop[[params$mate_field]]
-        departed <- female & recorded %in% context$departed_males
+        departed <- female & recorded %in% departed_ids
         father_id[departed] <- recorded[departed]
       }
       candidates <- which(female & probability > 0)
@@ -295,7 +335,15 @@ reproduction_process <- function(
         extra <- if (is.null(params$newborn_fields)) {
           list()
         } else {
-          params$newborn_fields(mothers, fathers, pop, state, context, user)
+          parents <- pop
+          missing <- which(is.na(fathers) & !is.na(father_id[mothers]))
+          if (length(missing)) {
+            ids <- father_id[mothers[missing]]
+            sires <- .sire_records(ids, state$sires$records, context$sire_losses)
+            parents <- Map(c, pop, sires)
+            fathers[missing] <- n + match(ids, sires$id)
+          }
+          params$newborn_fields(mothers, fathers, parents, state, context, user)
         }
         if (!setequal(names(extra), params$newborn_field_names)) {
           .stop("newborn_fields must return exactly the declared newborn_field_names")

@@ -15,7 +15,9 @@ dispersal_process(
   field = "patch_id",
   name = "dispersal",
   requires = character(),
-  params = list()
+  params = list(),
+  count = NULL,
+  weights = NULL
 )
 
 markov_dispersal_process(
@@ -30,15 +32,17 @@ markov_dispersal_process(
 \item{pop}{A columnar population.}
 \item{patches}{Vector of the declared patch identifiers.}
 \item{field}{Population field holding each individual's patch.}
-\item{destination}{Function of \code{(rows, pop, state, context, params)} returning one declared patch per eligible individual.}
+\item{destination}{Function of \code{(rows, pop, state, context, params)} returning one declared patch per selected individual.}
 \item{eligible}{Optional function of \code{(pop, state, context, params)} returning one logical value per living individual. \code{NULL} means every living individual.}
 \item{name}{Process name used in events, accounting and error messages.}
 \item{requires}{Additional state paths (\code{population.<field>} or \code{globals.<name>}) read by the supplied functions; checked before a run starts.}
 \item{params}{Named list of modeller parameters, passed unchanged to every supplied function as \code{params}.}
+\item{count}{Optional target number to move or a count function of \code{(state, context, params)}. Positive weights govern successive selection without replacement.}
+\item{weights}{Optional function of \code{(pop, state, context, params)} returning a finite non-negative weight for each living individual, or a scalar. Zero excludes an individual.}
 \item{transition}{Square row-stochastic matrix whose row and column names are the patch identifiers.}
 }
 \description{
-\code{dispersal_process()} moves eligible individuals to modeller-chosen patches; \code{markov_dispersal_process()} draws each destination from a transition matrix. The \code{dispersal} event counts movers. Each \code{patch_transition} row reports one realised origin, destination and count, including eligible individuals who stayed. \code{patch_counts()} tabulates abundance by patch for patch-specific density feedback.
+\code{dispersal_process()} moves eligible individuals to modeller-chosen patches; \code{markov_dispersal_process()} draws each destination from a transition matrix. The \code{dispersal} event counts movers. Each \code{patch_transition} row reports one realised origin, destination and count, including selected individuals assigned their original patch. For a count target, \code{dispersal + dispersal_shortfall} equals the requested count. A selected animal assigned its current patch contributes one to the shortfall. Unselected animals stay in place. \code{patch_counts()} tabulates abundance by patch for patch-specific density feedback.
 }
 \value{
 The constructors return a \code{pva_process}; \code{patch_counts()} returns a named integer vector.

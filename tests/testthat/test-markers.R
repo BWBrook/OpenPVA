@@ -304,7 +304,7 @@ test_that("marker uniforms preserve the cached Box-Muller normal and an absent s
   old <- .GlobalEnv$.Random.seed
   kind <- RNGkind()
   on.exit({
-    do.call(RNGkind, as.list(kind))
+    suppressWarnings(do.call(RNGkind, as.list(kind)))
     if (is.null(old)) rm(".Random.seed", envir = .GlobalEnv) else
       assign(".Random.seed", old, envir = .GlobalEnv)
   })

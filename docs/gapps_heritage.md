@@ -18,14 +18,17 @@ and what OpenPVA chooses to inherit. Detailed provenance is in
 - A commercial Applied Biomathematics generation, GAPPS II 1.2/1.3, was in use
   by 1993–1996 [@appliedbiomathematics1993; @seagle_close1996;
   @mills_etal1996].
-- The strongest accessible script evidence is Appendix II of Brook's January
-  1995 woodhen manuscript [@brook1995woodhen]:
-  run/year loops, DBF input, censuses, algebraic shared variables, explicit
-  lifecycle commands, summaries and purging. It demonstrates
-  commands including `SETUP`, `RUN`, `YEAR`, `READ`, `CENSUS`, `SET`, `BREED`,
-  `MATE`, `LITTER`, `AGE`, `BIRTH`, `SURVIVE`, `WEAN`, `SUMMARY`, and `PURGE`.
-  The later journal article supplies the published ecological analysis
-  [@brook_etal1997], but is not the source cited for the exact script.
+- The recovered spatial edition of GAPPS II 1.3 credits Randall Downer
+  of Applied Biomathematics for spatial modelling. Its 16-bit MS-DOS executable
+  was built with Borland C++. The dispatch table contains 27 commands.
+  `BEGIN(RUN(n))` and `BEGIN(YEAR(y))` open nested blocks. `ALLELES`
+  initialises one diploid locus. The version-specific evidence is recorded in
+  `GAPPS-II-1.3-FOSSIL-SYNTHESIS.md`, the supplied examples and DBF schemas.
+- Twenty recovered Brook et al. (2000) scripts now complement Appendix II
+  of the 1995 woodhen manuscript [@brook1995woodhen]. In `G_r1_rd1.in` one
+  deviate drives 33 survival symbols (17 male and 16 female). In
+  `G_r1_rd2.in` ageing precedes birth. These details determine which animals
+  share environmental variation and which age newborns reach at census.
 - Direct applications modelled bear harvest and genetics, deer and horse
   contraception, grizzly survival/management scenarios, and comparative or
   retrospective PVAs across diverse vertebrates [@harris_allendorf1989;
@@ -46,15 +49,15 @@ GAPPS was:
 - able to target management actions such as harvest or contraception at
   individuals or classes.
 
-The evidence does **not** establish native metapopulation support. Spatial/map
-attributes in the Assateague work came from a modified GAPPS version. Exact
-syntax for `ALLELES`, `INBREED`, immigration, harvest and reseeding is not
-verified because neither the 1986 nor 1993 manual was recovered. Capability
-evidence must not be promoted into invented syntax.
-
-The available sources also do not establish that GAPPS was closed source, a
-binary-only product, or specifically DOS-based. Those claims are omitted until
-primary documentation is retrieved.
+The spatial edition exposes coordinates, social groups and map inputs. Its
+command table and examples document weighted hunting and contraception,
+immigration, reseeding and single-locus inheritance. All 15 Brook et al. scripts
+that call `HUNT` use it to remove the excess over a population ceiling. The
+exact weighted cumulative-distribution sampling algorithm remains unrecovered.
+Evidence for population
+movement between explicit patches must come from a model that defines those
+patches and transitions. The software licence and source distribution remain
+unresolved.
 
 ## 3. Lessons from actual use
 

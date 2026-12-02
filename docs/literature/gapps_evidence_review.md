@@ -32,11 +32,30 @@ The BibTeX keys below refer to `../../references/gapps.bib`.
 |---|---|---|
 | Origin in grizzly population/harvest modelling | Harris thesis [@harris1984]; 1986 manual citation [@harris_metzgar_bevins1986] | Strong origin evidence; manual full text inaccessible |
 | Harris was not sole documented author | 1986 manual citation; Alaska report names Bevins as programmer [@miller_miller1990] | Strong; respective intellectual/programming contributions are not fully documented |
-| Explicit ordered script and DBF tables | Woodhen manuscript Appendix II [@brook1995woodhen] | Strong accessible script evidence; one application, not the manual |
+| Explicit ordered script and DBF tables | Woodhen manuscript Appendix II [@brook1995woodhen] | The fossil archive adds 20 species scripts and the v1.3 command inventory |
 | Individual demographic and genetic integration | Harris & Allendorf [@harris_allendorf1989] | Strong substantive use |
 | Explicit management interventions | Assateague [@kirkpatrick1995]; deer contraception [@seagle_close1996]; GYE survival scenarios [@harris_etal2006] | Strong; Assateague later moved to VORTEX modelling |
 | Density/stochastic implementation changed results | Mills et al. [@mills_etal1996]; Brook et al. [@brook_etal1999; @brook_burgman_frankham2000] | Strong comparative evidence |
-| Native metapopulation support | No substantive evidence found | Do not claim; modified Assateague version added space |
+| Spatial modelling in v1.3 | Executable credits, map and group fields, spatial-edition command table | Coordinates and social groups are documented. The Brook scripts supply no model of a patch network. |
+
+## Recovered GAPPS II 1.3 evidence
+
+The recovered spatial edition credits Randall Downer of Applied Biomathematics.
+The 16-bit MS-DOS executable was built with Borland C++. Its 27 commands include
+`BEGIN` for nested `BEGIN(RUN(n))` and `BEGIN(YEAR(y))` blocks, and `ALLELES`
+for a single diploid locus. The dispatch-table inventory, two example scripts
+and DBF field summaries identify the implemented commands. The 20 recovered
+Brook et al. (2000) species scripts show which commands those models used.
+All 15 scripts using `HUNT` implement ceilings. Twelve request
+`max(0, N - K)` directly. The other three multiply the excess proportion by
+abundance to obtain the same target. The executable mentions cumulative
+distribution buffers for weighted draws. Its exact sampling algorithm
+remains unrecovered.
+Counting the assignments in `G_r1_rd1.in` gives 33 survival symbols driven by
+one environmental deviate (17 male, 16 female). `G_r1_rd2.in` executes
+`AGE()` before `BIRTH()`. Both details matter for reconstructing the stochastic
+life cycle. Source inventory: `GAPPS-II-1.3-FOSSIL-SYNTHESIS.md` and
+`brook2000-scripts/`.
 
 ## Precursor and origin evidence
 
@@ -148,8 +167,9 @@ landscape.
 - Repeated claims of other large-mammal applications cite Dixon et al. (1991)
   and Dobson et al. (1992), but those primary applications were not reliably
   resolved.
-- The 1986 and 1993 manuals were not recovered. Exact genetics, immigration,
-  harvest and reseeding syntax remains unverified.
+- The 1986 and 1993 manuals were not recovered. The v1.3 command inventory and scripts now establish genetics, immigration,
+  harvest and reseeding syntax for that edition. The manuals could establish
+  how those semantics changed between releases.
 
 ## Synthesis for OpenPVA
 

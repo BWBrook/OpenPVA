@@ -67,7 +67,7 @@ census_process(
 \item{offspring_sex}{Function of \code{(mothers, pop, state, context, params)} returning \code{"F"} or \code{"M"} for each newborn; \code{mothers} holds one row index per newborn. Required: the engine supplies no default sex ratio.}
 \item{mate}{Optional function of \code{(pop, state, context, params)} returning, for each living individual, the row of its mate (the father of its offspring) or \code{NA}. See \code{\link{mate_random}()} and \code{\link{mate_from_field}()}.}
 \item{require_mate}{Whether a recorded mate is required. Supplying a mate function enables this by default. With mate = NULL, reproduction is female-dominant.}
-\item{newborn_fields}{Optional function of \code{(mothers, fathers, pop, state, context, params)} returning a named list of the non-core fields of the newborns. The arguments hold current living row indices. A sire lost since mating has an \code{NA} row and retains his recorded ID in the offspring.}
+\item{newborn_fields}{Optional function of \code{(mothers, fathers, pop, state, context, params)} returning a named list of the newborns' non-core fields. Index the supplied \code{pop} with \code{mothers} and \code{fathers}. Departed sires needed by the litter appear after the living rows, with their attributes at exit and \code{alive = FALSE}. \code{state$population} contains the living population. An unknown sire has an \code{NA} index.}
 \item{newborn_field_names}{Names of the fields \code{newborn_fields} returns.}
 \item{inherit}{Non-core fields copied from each mother to her offspring.}
 \item{metrics}{Optional function of \code{(pop, state, context, params)} returning a named numeric vector. The default reports \code{n_alive}, \code{n_female} and \code{n_male}.}

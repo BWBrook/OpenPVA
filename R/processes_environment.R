@@ -291,11 +291,39 @@ beta_shapes <- function(mean, sd) {
       any(mean <= 0 | mean >= 1) || any(sd <= 0)) {
     .stop("mean must lie in (0, 1) and sd must be positive")
   }
-  scale <- mean * (1 - mean) / sd^2 - 1
-  if (any(scale <= 0)) {
+  max_variance <- mean * (1 - mean)
+  variance <- sd^2
+  if (any(max_variance - variance <= 8 * .Machine$double.eps * max_variance)) {
     .stop("sd is too large for a beta distribution with this mean")
   }
-  list(shape1 = mean * scale, shape2 = (1 - mean) * scale)
+  scale <- max_variance / variance - 1
+  shape1 <- mean * scale
+  shape2 <- (1 - mean) * scale
+  if (any(!is.finite(shape1) | !is.finite(shape2) | shape1 <= 0 | shape2 <= 0)) {
+    .stop("beta shapes exceed the finite numeric range")
+  }
+  list(shape1 = shape1, shape2 = shape2)
+}
+
+qbeta_norm <- function(z, mean, sd) {
+  if (!is.numeric(z) || anyNA(z)) .stop("z must contain non-missing normal deviates")
+  sizes <- c(length(z), length(mean), length(sd))
+  if (!length(mean) || !length(sd) || any(!sizes[sizes > 0L] %in% c(1L, max(sizes)))) {
+    .stop("z, mean and sd must have compatible lengths (scalar or common length)")
+  }
+  shapes <- beta_shapes(mean, sd)
+  if (!length(z)) return(numeric())
+  n <- max(sizes)
+  result <- if (length(z) == n) z else shapes$shape1
+  z <- rep_len(z, n)
+  a <- rep_len(shapes$shape1, n)
+  b <- rep_len(shapes$shape2, n)
+  upper <- z > 0
+  result[upper] <- stats::qbeta(stats::pnorm(z[upper], lower.tail = FALSE, log.p = TRUE),
+                                a[upper], b[upper], lower.tail = FALSE, log.p = TRUE)
+  result[!upper] <- stats::qbeta(stats::pnorm(z[!upper], log.p = TRUE),
+                                 a[!upper], b[!upper], log.p = TRUE)
+  result
 }
 
 shift_logit <- function(probability, deviation) {

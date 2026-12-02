@@ -12,7 +12,7 @@ OpenPVA is a modern, open-R descendant of the GAPPS construction philosophy—bu
 so conservation biologists (and their AI agents) can compose transparent,
 inspectable, individual-based Population Viability Analyses in ordinary R.
 
-## Core architecture (OpenPVA 2.1.0)
+## Core architecture (OpenPVA 2.2.0)
 
 - **One unified, pure-base-R engine:** `NeedsCompilation: no`, `Depends: R (>= 4.1.0)`,
   and runtime `Imports` restricted to base/recommended packages (`codetools`,
@@ -25,15 +25,17 @@ inspectable, individual-based Population Viability Analyses in ordinary R.
   `pva_process()` objects declaring `requires`, `writes`, and `creates`. Community
   processes compose through the exact same public contract without controller edits.
 - **Columnar living state:** `pva_population()` / `pva_state()` hold living
-  individuals as equal-length vectors; dead/removed records move to an optional
-  life-history ledger. Callbacks are vectorised over the living population and see
-  a shared pre-process state.
+  individuals as plain equal-length atomic vectors; dead/removed records move to an
+  optional life-history ledger (and departed sires referenced by living females
+  under a declared `mate_field` are retained by the engine until no longer needed).
+  Callbacks are vectorised over the living population and see a shared pre-process state.
 - **Engine-owned invariants:** The engine owns interval time, consecutive IDs,
   preassigned per-replicate L'Ecuyer-CMRG RNG streams (bit-identical across
   serial, fork, and PSOCK workers; caller `.Random.seed` and Box–Muller cache
-  preserved), cohort-by-origin accounting, exact conditional pedigree inbreeding
-  (value-semantic dense kinship store up to `max_dense_kinship`, switching cleanly
-  to sparse ancestor tracing in `R/ancestry.R` above that threshold), and optional
+  preserved; substream 5 reserved for `survey_process()`), cohort-by-origin
+  accounting, exact conditional pedigree inbreeding (value-semantic dense kinship
+  store up to `max_dense_kinship`, switching cleanly to level-batched sparse
+  ancestor tracing in `R/ancestry.R` above that threshold), and optional
   non-perturbing neutral-locus gene-drop genotypes (`R/markers.R`).
 
 ## Development and verification rules

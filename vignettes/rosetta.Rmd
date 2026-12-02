@@ -30,11 +30,11 @@ The rates are illustrative.
 
 | Idiom | OpenPVA |
 |---|---|
-| Replicates and years (`RUN`, `YEAR`) | `scenario_spec(n_runs, n_steps)` and `run_scenario()` |
+| Replicates and years (`BEGIN(RUN(n))`, `BEGIN(YEAR(y))`) | `scenario_spec(n_runs, n_steps)` and `run_scenario()` |
 | Starting animals from a table (`READ`) | `pva_population()` from vectors or a data frame |
 | Shared algebraic variables (`SET`) | `state$globals`, written by `environment_process()` |
 | Survival and ageing (`SURVIVE`, `AGE`) | `survival_process()`, `staged_survival_process()`, `age_process()` |
-| Mating and litters (`MATE`, `BREED`, `LITTER`, `BIRTH`) | `pairing_process()`, `mate_random()`, `mate_min_kinship()`, `reproduction_process()` with `litter_*()` |
+| Mating and litters (`MATE`, `BREED`, `LITTER`, `BIRTH`) | `mating_process()`, `pairing_process()`, `mate_random()`, `mate_min_kinship()`, `reproduction_process()` with `litter_*()` |
 | Counting (`CENSUS`, `SUMMARY`) | `census_process()`, `summarise_pva()`, `summarise_trajectory()` |
 | Environmental variation in rates | `environment_process()` with `env_ar1()`, applied by `shift_logit()` |
 | Catastrophes | `catastrophe_process()` |
@@ -47,10 +47,15 @@ The rates are illustrative.
 | Dispersal among populations | `markov_dispersal_process()`, `dispersal_process()` |
 | Leslie projection | the same process list with deterministic expectation $A^t n_0$ |
 
-The GAPPS command names are those documented in the package's heritage notes
-from a surviving 1995 script. Grouping them by role is an inference from the
-names and that script, and their argument syntax is not reproduced here,
-because no GAPPS manual has been recovered.
+The recovered spatial edition of GAPPS II 1.3 credits Randall Downer of
+Applied Biomathematics. Its 16-bit MS-DOS executable, built with Borland C++,
+has 27 commands. `ALLELES` initialises one diploid locus. In
+`G_r1_rd1.in`, a single annual deviate drives 33 survival symbols across age
+and sex. In `G_r1_rd2.in`, ageing precedes birth. The analogous choices in R
+are which rates share an environmental draw and where ageing sits in the
+process list. All 15 Brook et al. scripts that call `HUNT` apply a population
+ceiling. They establish the intended quota, while the original weighted
+cumulative-distribution sampling algorithm remains unrecovered.
 
 ## A Leslie matrix, as a process list
 
@@ -312,6 +317,79 @@ by_patch <- cbind(A = summarise_trajectory(patch_run, metric = "A")$median,
                   B = summarise_trajectory(patch_run, metric = "B")$median)
 by_patch[c(10, 20), ]
 ```
+
+## Seasonal management of a surveyed herd
+
+In this example a step is half a year. Each autumn a survey detects animals
+with probability 0.7. Managers divide the count by 0.7, round it, and cull the
+estimated surplus above 30. Males have three times the culling weight of
+females. Among mature females still eligible for treatment, up to three
+receive contraception for two years.
+
+```{r herd-management}
+autumn <- function(state, context, params) context$time %% 2L == 0L
+survey <- survey_process(0.7, when = autumn)
+cull <- removal_process(
+  count = survey_quota(function(obs, state, context, params) {
+    max(0L, round(obs$count / 0.7) - 30L)
+  }, on_skip = 0L),
+  weights = function(pop, ...) ifelse(pop$sex == "M", 3, 1)
+)
+untreated <- function(pop, state, context, params) {
+  pop$sex == "F" & pop$age >= 4L & pop$treated_until <= context$time
+}
+dart <- assign_process(
+  "treated_until", function(rows, pop, state, context, params) context$time + 4L,
+  count = function(state, context, params) 3L * autumn(state, context, params),
+  eligible = untreated, event = "contracepted"
+)
+```
+
+In the autumn rut, older males receive more weight and each can mate with at
+most five females. Mortality occurs in both seasons. A dam keeps her recorded
+sire until spring fawning, even if he dies in autumn.
+
+```{r herd-fawning}
+rut <- mating_process(
+  when = autumn, male_capacity = 5L, weights = function(pop, ...) pop$age,
+  eligible = function(pop, state, context, params) {
+    (pop$sex == "M" & pop$age >= 4L) | untreated(pop, state, context, params)
+  }
+)
+fawn <- reproduction_process(
+  function(pop, state, context, params) 0.9 * !autumn(state, context, params),
+  litter_poisson(1.2), offspring_sex_bernoulli(0.5), mate = mate_from_field(),
+  newborn_fields = function(...) list(mate_id = NA_integer_, treated_until = -1L),
+  newborn_field_names = c("mate_id", "treated_until")
+)
+clear_sires <- assign_process("mate_id", NA, select = function(pop, state, context, params) {
+  !autumn(state, context, params) & !is.na(pop$mate_id)
+})
+herd <- scenario_spec(
+  "seasonal herd", n_runs = 12L, n_steps = 8L, dt = 0.5, seed = 1993L,
+  init_fun = function() pva_state(
+    pva_population(rep(c("F", "M"), c(22L, 8L)), rep(c(4L, 8L, 12L), 10L),
+                   mate_id = NA_integer_, treated_until = -1L),
+    pedigree = TRUE, mate_field = "mate_id"
+  ),
+  processes = list(survey, cull, dart, rut,
+    survival_process(function(pop, ...) ifelse(pop$sex == "M", 0.85, 0.93)),
+    fawn, clear_sires, age_process(), census_process()),
+  initial_census = census_process()
+)
+herd_run <- run_scenario(herd, keep = c("census", "ledger"))
+fawning <- vapply(herd_run$ledgers, function(animals) {
+  young <- animals[animals$origin == "birth", ]
+  sire_exit <- animals$exit_time[match(young$father_id, animals$id)]
+  c(fawns = nrow(young), earlier_sire_loss = sum(sire_exit < young$entry_time, na.rm = TRUE))
+}, numeric(2))
+rowSums(fawning)
+summarise_pva(herd_run)[, c("final_median", "ema", "ema_mcse")]
+```
+
+The ledger counts fawns whose sire died in an earlier half-year. Expected
+minimum abundance (`ema`) averages each replicate's lowest count across
+the initial census and the eight end-of-season censuses.
 
 ## Diagnostic plots
 

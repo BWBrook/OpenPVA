@@ -21,11 +21,16 @@ dispersal_process <- function(
     field = "patch_id",
     name = "dispersal",
     requires = character(),
-    params = list()) {
+    params = list(),
+    count = NULL,
+    weights = NULL) {
   if (!is.function(destination)) {
     .stop("destination must be a function of (rows, pop, state, context, params)")
   }
   .check_optional_function(eligible, "eligible")
+  .check_optional_function(weights, "weights")
+  if (!is.null(weights) && is.null(count)) .stop("weights require count-targeted dispersal")
+  if (!is.null(count)) count <- .count_function(count, "count")
   if (!length(patches) || anyNA(patches) || anyDuplicated(patches)) {
     .stop("patches must be unique non-missing patch identifiers")
   }
@@ -36,8 +41,15 @@ dispersal_process <- function(
     name = name,
     run = function(state, context, params) {
       pop <- state$population
-      rows <- .eligible_rows(params$eligible, pop, state, context, params$user)
-      events <- pva_events("dispersal", 0L)
+      requested <- NULL
+      if (is.null(params$count)) {
+        rows <- .eligible_rows(params$eligible, pop, state, context, params$user)
+      } else {
+        pick <- .select_individuals(state, context, params)
+        rows <- pick$rows
+        requested <- pick$requested
+      }
+      events <- .selection_events("dispersal", 0L, requested, NA_character_)
       if (length(rows)) {
         origin <- pop[[params$field]][rows]
         from <- match(origin, params$patches)
@@ -50,11 +62,13 @@ dispersal_process <- function(
         route <- paste(from, match(target, params$patches))
         first <- !duplicated(route)
         counts <- tabulate(match(route, route[first]))
+        totals <- .selection_events("dispersal", sum(target != origin), requested, NA_character_)
+        no_patch <- rep(NA_character_, length(totals$value))
         events <- pva_events(
-          c("dispersal", rep("patch_transition", length(counts))),
-          c(sum(target != origin), counts),
-          origin_patch_id = c(NA_character_, as.character(origin[first])),
-          destination_patch_id = c(NA_character_, as.character(target[first]))
+          c(totals$event_type, rep("patch_transition", length(counts))),
+          c(totals$value, counts),
+          origin_patch_id = c(no_patch, as.character(origin[first])),
+          destination_patch_id = c(no_patch, as.character(target[first]))
         )
         state$population[[params$field]][rows] <- target
       }
@@ -65,9 +79,12 @@ dispersal_process <- function(
       patches = patches,
       eligible = eligible,
       field = field,
+      count = count,
+      order = "random",
+      weights = weights,
       user = params
     ),
-    requires = unique(c(paste0("population.", field), requires)),
+    requires = unique(c(paste0("population.", field), attr(count, "requires", exact = TRUE), requires)),
     writes = paste0("population.", field),
     description = "Move eligible individuals among discrete patches."
   )

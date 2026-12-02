@@ -15,44 +15,97 @@
 }
 
 .ancestor_graph <- function(ped, rows) {
-  active <- frontier <- unique(rows)
+  # Index 1 marks the unrecorded parent. Visit each ancestor once, then
+  # reuse the visited indices to map parent rows into this subgraph.
+  index <- integer(length(ped$id) + 1L)
+  index[1L] <- -1L
+  frontier <- unique(rows)
+  index[frontier + 1L] <- 1L
   while (length(frontier)) {
-    parents <- unique(c(ped$mother[frontier], ped$father[frontier]))
-    frontier <- setdiff(parents[parents != 0L], active)
-    active <- c(active, frontier)
+    parents <- c(ped$mother[frontier], ped$father[frontier]) + 1L
+    unseen <- unique(parents[index[parents] == 0L])
+    index[unseen] <- 1L
+    frontier <- unseen - 1L
   }
-  active <- sort.int(active)
+  active <- which(index == 1L) - 1L
   nil <- length(active) + 1L
-  mother <- match(ped$mother[active], active, nil)
-  father <- match(ped$father[active], active, nil)
+  index[1L] <- nil
+  index[active + 1L] <- seq_along(active)
+  mother <- index[ped$mother[active] + 1L]
+  father <- index[ped$father[active] + 1L]
+  remaining <- which(mother != nil | father != nil)
+  ready <- rep.int(TRUE, nil)
+  ready[remaining] <- FALSE
+  levels <- list()
+  while (length(remaining)) {
+    resolved <- ready[mother[remaining]] & ready[father[remaining]]
+    level <- remaining[resolved]
+    if (!length(level)) .stop("cyclic ancestry in traced pedigree")
+    levels[[length(levels) + 1L]] <- level
+    ready[level] <- TRUE
+    remaining <- remaining[!resolved]
+  }
   index <- match(active, ped$related, 0L)
   base <- which(index > 0L)
   list(rows = active, mother = mother, father = father,
-       children = which(mother != nil | father != nil), d = ped$d[active],
+       levels = levels, d = ped$d[active],
        base = base, base_K = ped$base[index[base], index[base], drop = FALSE])
 }
 
-# K = T D T'. Trace the source's inherited contributions back through T',
-# apply the founder covariance and Mendelian sampling variances D, then
-# propagate covariance forward through T. Only ancestors of the query occur.
-.graph_covariance <- function(graph, source, target) {
-  n <- length(graph$rows)
-  weight <- numeric(n + 1L)
-  weight[source] <- 1
-  for (i in rev(graph$children)) {
-    half <- 0.5 * weight[i]
-    m <- graph$mother[i]
-    f <- graph$father[i]
-    weight[m] <- weight[m] + half
-    weight[f] <- weight[f] + half
+# K = T D T'. No node has a parent on its own level. Sum
+# contributions to shared parents in the backward pass, then propagate the
+# founder covariances and Mendelian sampling variances forward level by level.
+.graph_propagate <- function(graph, source, target, summed = FALSE) {
+  weight <- matrix(0, length(graph$rows) + 1L, if (summed) 1L else length(source))
+  if (summed) {
+    weight[source, 1L] <- 1
+  } else {
+    weight[cbind(source, seq_along(source))] <- 1
   }
-  value <- c(graph$d * weight[seq_len(n)], 0)
+  populated <- needed <- logical(nrow(weight))
+  populated[source] <- TRUE
+  needed[target] <- TRUE
+  forward <- graph$levels
+  for (i in rev(seq_along(graph$levels))) {
+    level <- graph$levels[[i]]
+    nodes <- level[needed[level]]
+    forward[[i]] <- nodes
+    needed[c(graph$mother[nodes], graph$father[nodes])] <- TRUE
+    nodes <- level[populated[level]]
+    if (!length(nodes)) next
+    m <- graph$mother[nodes]
+    f <- graph$father[nodes]
+    half <- 0.5 * weight[nodes, , drop = FALSE]
+    # Full siblings transmit their summed contributions to the same parents.
+    first <- c(TRUE, diff(m) != 0L | diff(f) != 0L)
+    if (!all(first)) {
+      half <- rowsum(half, cumsum(first), reorder = FALSE)
+      m <- m[first]
+      f <- f[first]
+    }
+    for (parents in list(m, f)) {
+      to <- unique(parents)
+      delta <- half
+      if (length(to) < length(parents)) delta <- rowsum(half, parents, reorder = FALSE)
+      if (any(populated[to])) delta <- delta + weight[to, , drop = FALSE]
+      weight[to, ] <- delta
+      populated[to] <- TRUE
+    }
+  }
   b <- graph$base
-  if (length(b)) value[b] <- graph$base_K %*% weight[b]
-  for (i in graph$children) {
-    value[i] <- value[i] + 0.5 * (value[graph$mother[i]] + value[graph$father[i]])
+  if (length(b)) founder <- graph$base_K %*% weight[b, , drop = FALSE]
+  weight <- weight * c(graph$d, 0)
+  if (length(b)) weight[b, ] <- founder
+  for (nodes in forward) {
+    weight[nodes, ] <- weight[nodes, , drop = FALSE] +
+      0.5 * (weight[graph$mother[nodes], , drop = FALSE] + weight[graph$father[nodes], , drop = FALSE])
   }
-  value[target]
+  weight
+}
+
+# Linearity gives the sum against all living sources in a single column.
+.graph_covariance <- function(graph, source, target) {
+  .graph_propagate(graph, source, target, summed = TRUE)[target, 1L]
 }
 
 .ancestry_pairs <- function(ped, mother, father) {
@@ -71,12 +124,20 @@
   same <- m == f
   out[known[same]] <- 0.5 * (1 + ped$F[m[same]])
   query <- known[!same & !(root[m] & root[f])]
-  for (group in split(query, mother[query])) {
-    dam <- mother[group[1L]]
-    sires <- unique(father[group])
-    graph <- .ancestor_graph(ped, c(dam, sires))
-    kin <- .graph_covariance(graph, match(dam, graph$rows), match(sires, graph$rows))
-    out[group] <- kin[match(father[group], sires)]
+  if (!length(query)) return(out)
+  a <- mother[query]
+  b <- father[query]
+  if (length(unique(b)) < length(unique(a))) {
+    a <- father[query]
+    b <- mother[query]
+  }
+  # Nearby parents often share ancestors. Bound the union of their pedigrees
+  # by grouping distinct sources in pedigree order, regardless of litter order.
+  group <- (match(a, sort.int(unique(a))) - 1L) %/% 64L
+  for (pairs in split(seq_along(query), group)) {
+    graph <- .ancestor_graph(ped, c(a[pairs], b[pairs]))
+    out[query[pairs]] <- .graph_block(graph, match(a[pairs], graph$rows),
+                                      match(b[pairs], graph$rows), paired = TRUE)
   }
   out
 }
@@ -92,31 +153,22 @@
   ped
 }
 
-# Kinship of every source with every target in one pass over the graph. Each
-# step is vectorised over sources, which are taken in blocks to bound memory.
-.graph_block <- function(graph, source, target) {
-  n <- length(graph$rows)
-  out <- matrix(0, length(source), length(target))
-  size <- max(1L, 4e6 %/% (n + 1L))
-  mother <- graph$mother
-  father <- graph$father
-  b <- graph$base
-  for (first in seq.int(1L, length.out = ceiling(length(source) / size), by = size)) {
-    block <- seq.int(first, min(length(source), first + size - 1L))
-    s <- length(block)
-    weight <- matrix(0, s, n + 1L)
-    weight[cbind(seq_len(s), source[block])] <- 1
-    for (i in rev(graph$children)) {
-      half <- 0.5 * weight[, i]
-      weight[, mother[i]] <- weight[, mother[i]] + half
-      weight[, father[i]] <- weight[, father[i]] + half
+# A repeated source needs only one column, even when queried with many mates.
+# Reduce the block size for large graphs to budget a million entries per matrix.
+.graph_block <- function(graph, source, target, paired = FALSE) {
+  out <- if (paired) numeric(length(source)) else matrix(0, length(source), length(target))
+  sources <- sort.int(unique(source))
+  index <- match(source, sources)
+  size <- max(1L, min(64L, 1e6 %/% (length(graph$rows) + 1L)))
+  for (rows in split(seq_along(source), (index - 1L) %/% size)) {
+    block <- seq.int(min(index[rows]), max(index[rows]))
+    value <- .graph_propagate(graph, sources[block], if (paired) target[rows] else target)
+    columns <- index[rows] - block[1L] + 1L
+    if (paired) {
+      out[rows] <- value[cbind(target[rows], columns)]
+    } else {
+      out[rows, ] <- t(value[target, columns, drop = FALSE])
     }
-    value <- weight * rep(c(graph$d, 0), each = s)
-    if (length(b)) value[, b] <- weight[, b, drop = FALSE] %*% graph$base_K
-    for (i in graph$children) {
-      value[, i] <- value[, i] + 0.5 * (value[, mother[i]] + value[, father[i]])
-    }
-    out[block, ] <- value[, target, drop = FALSE]
   }
   out
 }

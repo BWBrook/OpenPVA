@@ -4,8 +4,10 @@
 \alias{removal_process}
 \alias{ceiling_process}
 \alias{introduction_process}
+\alias{assign_process}
 \alias{pairing_process}
-\title{Removal, ceiling, introduction and pairing processes}
+\alias{mating_process}
+\title{Targeted management and seasonal mating}
 \usage{
 removal_process(
   count = NULL,
@@ -16,7 +18,8 @@ removal_process(
   cause = "removal",
   name = "removal",
   requires = character(),
-  params = list()
+  params = list(),
+  weights = NULL
 )
 
 ceiling_process(
@@ -25,7 +28,8 @@ ceiling_process(
   cause = "ceiling",
   name = "ceiling",
   requires = character(),
-  params = list()
+  params = list(),
+  weights = NULL
 )
 
 introduction_process(
@@ -36,6 +40,21 @@ introduction_process(
   name = "introduction",
   requires = character(),
   params = list()
+)
+
+assign_process(
+  field,
+  value,
+  count = NULL,
+  probability = NULL,
+  select = NULL,
+  eligible = NULL,
+  order = c("random", "id"),
+  name = "assign",
+  requires = character(),
+  params = list(),
+  weights = NULL,
+  event = "assigned"
 )
 
 pairing_process(
@@ -49,30 +68,53 @@ pairing_process(
   max_kinship = Inf,
   by = NULL
 )
+
+mating_process(
+  eligible = NULL,
+  male_capacity = Inf,
+  weights = NULL,
+  by = NULL,
+  field = "mate_id",
+  name = "mating",
+  requires = character(),
+  params = list(),
+  when = TRUE,
+  clear = TRUE
+)
 }
 \arguments{
-\item{count}{Number of individuals to remove or introduce in an interval: one number, or a function of \code{(state, context, params)}. A removal takes at most the eligible number and reports any shortfall.}
-\item{probability}{Per-capita removal probability: one number, or a function of \code{(pop, state, context, params)}.}
-\item{select}{Function of \code{(pop, state, context, params)} returning the rows (or a logical vector) of the individuals to remove.}
+\item{count}{Number to assign, remove or introduce per interval, supplied as one number, or a function of \code{(state, context, params)}. A removal takes at most the eligible number and reports any shortfall.}
+\item{probability}{Per-capita assignment or removal probability, given as one number, or a function of \code{(pop, state, context, params)}.}
+\item{select}{Function of \code{(pop, state, context, params)} returning the rows (or a logical vector) of the individuals to assign or remove.}
 \item{eligible}{Function of \code{(pop, state, context, params)} returning one logical value per living individual. Optional (\code{NULL} means everyone) except for \code{pairing_process()}.}
-\item{order}{How a \code{count} removal chooses individuals: at random, or lowest identifiers first.}
+\item{order}{Choose individuals at random or by ascending ID for count removals and assignments. Weights require random order.}
 \item{cause}{Label stored with the accounting event, for example \code{"natural"} or \code{"harvest"}.}
 \item{name}{Process name used in events, accounting and error messages.}
 \item{requires}{Additional state paths (\code{population.<field>} or \code{globals.<name>}) read by the supplied functions; checked before a run starts.}
 \item{params}{Named list of modeller parameters, passed unchanged to every supplied function as \code{params}.}
+\item{weights}{Optional function of \code{(pop, state, context, params)} returning a finite non-negative weight for each living individual, or a scalar. Zero excludes an individual.}
 \item{capacity}{Capacity: one number, or a function of \code{(state, context, params)}. For \code{ceiling_process()} the maximum number of eligible individuals; for \code{pairing_process()} the maximum number of pairs (territories).}
 \item{fields}{Function of \code{(n, state, context, params)} returning a named list with \code{sex}, \code{age} and every non-core field of the \code{n} introduced individuals. Optional \code{mother_id} and \code{father_id} must both be missing when neutral loci are enabled.}
 \item{creates}{Fields that \code{fields} initialises.}
 \item{source}{Label stored with the introduction event.}
+\item{field}{Existing model field to assign, or the numeric field receiving mate identifiers.}
+\item{value}{Scalar to assign, or a function of \code{(rows, pop, state, context, params)} returning one value or one per selected row. Integer fields accept whole, representable doubles. An untyped \code{NA} takes the field's type on fields that support missing values.}
+\item{event}{Name of the assignment count event. Count selection also emits this name with the suffix \code{_shortfall}. The four demographic accounting event names are reserved.}
 \item{priority}{Pair by identifier order (\code{"id"}), random order (\code{"lottery"}), minimum total within-pair kinship (\code{"kinship"}), or minimum total breeder mean kinship followed by minimum within-pair kinship (\code{"mean_kinship"}).}
-\item{field}{Integer population field that receives each paired individual's mate identifier.}
 \item{max_kinship}{For either kinship priority, the largest admissible kinship within a pair. The default \code{Inf} admits every pair.}
 \item{by}{Optional population field for mating groups. Partners must share a non-missing value of this field, for example \code{"patch_id"}. The process declares the field as a requirement.}
+\item{male_capacity}{Maximum matings per eligible positive-weight male per event. Supply a non-negative integer, \code{Inf}, or a function of \code{(state, context, params)} returning either.}
+\item{when}{Run in every interval (\code{TRUE}), on the specified zero-based integer intervals, or when a function of \code{(state, context, params)} returns true.}
+\item{clear}{On a scheduled mating, clear all existing mate records before the draw. With \code{FALSE} only eligible females have their records replaced, so other dams can keep a sire until birth.}
 }
 \description{
 \code{removal_process()} takes individuals out of the population as accounted removals (harvest, culling, capture). \code{ceiling_process()} imposes a hard abundance ceiling by random deaths. \code{introduction_process()} adds individuals (supplementation, release, immigration). \code{pairing_process()} forms monogamous pairs each interval up to a capacity, leaving surplus eligible individuals as unpaired floaters; with unlimited capacity it is a pair (mate) limitation, with finite capacity a territory limit.
 }
 \details{
+Count removals, ceilings and assignments choose among eligible positive-weight individuals without replacement, in proportion to the remaining weights at each draw. Marginal inclusion probabilities generally differ from strict probability-proportional-to-size sampling. Assignment and destination callbacks receive the weighted draw order even when every positive-weight animal is selected. Unweighted selection preserves the original draws. The number taken plus its shortfall equals the request, including when all weights are zero. A weighted ceiling can leave the population above capacity. The default assignment events are \code{assigned} and, for counts, \code{assigned_shortfall}.
+
+On scheduled occasions \code{mating_process()} writes a sire ID to each mated female. With the default \code{clear = TRUE} it first clears the entire mate field. Positive male weights govern draws among sires with remaining capacity. With unlimited capacity, draws are independent with replacement. A finite limit bounds each male's matings, and partners must share their group when \code{by} is set. Skipping an occasion preserves the field. The events \code{mated_females} and \code{unmated_females} count eligible females with and without a new mate. Both counts are zero on a skipped occasion. Use \code{mate_from_field()} at birth.
+
 \code{pairing_process()} forms a new set of pairs each time it runs. With \code{priority = "kinship"} it needs \code{pva_state(pedigree = TRUE)} and solves an exact assignment: it forms the largest number of pairs allowed by \code{capacity} and \code{max_kinship} and, among all such sets, one with the smallest sum of within-pair kinships. With \code{priority = "mean_kinship"} the same limits apply. Among maximum-size matchings, the process first minimises the summed mean kinship of the selected breeders to the entire living population, including themselves. Total within-pair kinship breaks ties. Kinships are compared on a grid of \eqn{2^{-30}}; values within eight ulp of a half-grid midpoint snap consistently across dense and traced storage. The solution uses no random numbers and equally good sets resolve by identifier order. Solving takes time cubic in the number of eligible individuals of the rarer sex.
 }
 \value{

@@ -138,6 +138,32 @@ validate_processes <- function(processes, state = NULL) {
   processes <- lapply(processes, .validate_process)
   names_in_order <- vapply(processes, `[[`, character(1), "name")
   occurrence <- stats::ave(seq_along(names_in_order), names_in_order, FUN = seq_along)
+  survey <- vapply(processes, function(p) {
+    # Serialisation can replace nested source-reference environments on workers.
+    identical(environment(p$run), environment(.run_survey)) &&
+      (identical(p$run, .run_survey) ||
+       identical(utils::removeSource(p$run), utils::removeSource(.run_survey)))
+  }, logical(1))
+  sire_lookup <- vapply(processes, function(p) {
+    !is.null(p$params$mate_field) && is.function(p$params$newborn_fields)
+  }, logical(1))
+  snapshot_sires <- logical(length(processes))
+  for (lookup in which(sire_lookup)) {
+    field <- processes[[lookup]]$params$mate_field
+    path <- paste0("population.", field)
+    prior <- seq_len(lookup - 1L)
+    writers <- which(vapply(processes[prior], function(p) {
+      path %in% p$writes || field %in% p$creates
+    }, logical(1)))
+    # A subsequent custom write can designate a male that has already died.
+    # Only a final, unconditional pairing with living males rules that out.
+    if (length(writers)) {
+      last <- writers[[length(writers)]]
+      if (isTRUE(attr(processes[[last]]$run, "resets_mate_field", exact = TRUE)) &&
+          identical(processes[[last]]$params$field, field)) prior <- prior[prior > last]
+    }
+    snapshot_sires[prior] <- TRUE
+  }
   strip <- function(paths, prefix) {
     sub(prefix, "", paths[startsWith(paths, prefix)], fixed = TRUE)
   }
@@ -145,6 +171,10 @@ validate_processes <- function(processes, state = NULL) {
     processes = processes,
     names = names_in_order,
     occurrence = as.integer(occurrence),
+    has_survey = any(survey),
+    survey = survey,
+    sire_lookup = sire_lookup,
+    snapshot_sires = snapshot_sires,
     closed_proxy = any(vapply(processes, function(p) {
       identical(p$run, .update_inbreeding_proxy) && is.null(p$params$migration)
     }, logical(1))),
@@ -249,9 +279,11 @@ validate_processes <- function(processes, state = NULL) {
     population_writes,
     checked_writes,
     global_writes,
+    has_optional,
+    is_survey,
     totals,
-    n_lost) {
-  label <- paste0("process '", process$name, "'")
+    n_lost,
+    label = paste0("process '", process$name, "'")) {
   if (!inherits(after, "pva_state") || !identical(names(after), names(before))) {
     .stop(label, " must return a pva_state inside pva_result()")
   }
@@ -306,6 +338,12 @@ validate_processes <- function(processes, state = NULL) {
   }
   if (!identical(after$markers, before$markers)) {
     .stop(label, " changed the engine-owned neutral-locus store")
+  }
+  if (has_optional) {
+    if (!identical(after$sires, before$sires)) .stop(label, " changed engine-owned sire records")
+    if (!identical(after$survey_seed, before$survey_seed) && !is_survey) {
+      .stop(label, " changed the engine-owned survey substream")
+    }
   }
   if (n_new) {
     if (is.null(process$creates)) {
@@ -396,6 +434,9 @@ validate_processes <- function(processes, state = NULL) {
   markers <- !is.null(state$markers)
   parentage <- pedigree || markers
   dead_males <- dead_females <- integer()
+  remember <- !is.null(state$sires)
+  has_optional <- remember || !is.null(state$survey_seed)
+  losses <- list()
 
   for (index in seq_len(n_processes)) {
     process <- processes[[index]]
@@ -410,6 +451,7 @@ validate_processes <- function(processes, state = NULL) {
       occurrence = execution$occurrence[[index]],
       departed_males = dead_males
     )
+    if (length(losses) && execution$sire_lookup[[index]]) context$sire_losses <- losses
     result <- process$run(state, context, process$params)
     if (!inherits(result, "pva_result")) {
       .stop("process '", process$name, "' must return pva_result()")
@@ -430,6 +472,8 @@ validate_processes <- function(processes, state = NULL) {
         population_writes = execution$population_writes[[index]],
         checked_writes = execution$checked_writes[[index]],
         global_writes = execution$global_writes[[index]],
+        has_optional = has_optional,
+        is_survey = execution$survey[[index]],
         totals = totals,
         n_lost = n_lost
       )
@@ -444,7 +488,8 @@ validate_processes <- function(processes, state = NULL) {
       population$origin[created] <- if (introduced) "introduction" else "birth"
       population$entry_time[created] <- time
       accounting[index, if (introduced) 5L else 4L] <- n_new
-      if (parentage) .check_parents(population, n_before, context, dead_females)
+      if (parentage) .check_parents(population, n_before, context, dead_females,
+                                    state$sires$records$id)
       if (pedigree) {
         births <- .kinship_births(
           after$kinship, population, n_before, state$max_dense_kinship
@@ -480,6 +525,9 @@ validate_processes <- function(processes, state = NULL) {
         ledger[[index]] <- chunk
       }
       male <- population$sex[lost] == "M"
+      if ((remember || execution$snapshot_sires[[index]]) && any(male)) {
+        losses[[length(losses) + 1L]] <- lapply(population, `[`, lost[male])
+      }
       dead_males <- c(dead_males, population$id[lost[male]])
       if (parentage) dead_females <- c(dead_females, population$id[lost[!male]])
       keep <- population$alive
@@ -487,6 +535,20 @@ validate_processes <- function(processes, state = NULL) {
     }
     accounting[index, 12L] <- length(population$id)
     after$population <- population
+    if (remember) refs <- .sire_references(population, after$sires$field, after$next_id)
+    if (remember && length(after$sires$records$id)) {
+      expired <- setdiff(after$sires$records$id, refs)
+      if (length(expired)) {
+        after$sires["records"] <- list(.sire_records(refs, after$sires$records, NULL))
+        if (pedigree && !is.null(after$kinship$values)) {
+          after$kinship <- .dense_materialise(.kinship_release(after$kinship, expired))
+        }
+        if (markers) {
+          ids <- after$markers$id
+          after$markers <- .marker_release(after$markers, ids[!ids %in% expired])
+        }
+      }
+    }
     state <- after
     if (keep_events && !is.null(result$events)) {
       events[[index]] <- result$events
@@ -495,11 +557,22 @@ validate_processes <- function(processes, state = NULL) {
       census[[index]] <- result$census
     }
   }
+  dead <- c(dead_males, dead_females)
+  marker_ids <- state$population$id
+  if (remember) {
+    records <- .sire_records(refs, state$sires$records, losses)
+    state$sires["records"] <- list(records)
+    if (length(records$id)) {
+      dead <- dead[!dead %in% records$id]
+      if (markers) marker_ids <- sort.int(c(marker_ids, records$id))
+    }
+  }
   if (pedigree) {
-    state$kinship <- .kinship_release(state$kinship, c(dead_males, dead_females))
+    state$kinship <- .kinship_release(state$kinship, dead)
+    if (remember && !is.null(state$kinship$values)) state$kinship <- .dense_materialise(state$kinship)
   }
   if (markers) {
-    state$markers <- .marker_release(state$markers, state$population$id)
+    state$markers <- .marker_release(state$markers, marker_ids)
   }
   if (execution$closed_proxy && any(accounting[, 5L] > 0L)) {
     msg <- "introductions with an inbreeding proxy require an explicit migration function"
@@ -631,9 +704,12 @@ execute_processes <- function(
     dt = 1,
     validation = c("strict", "fast")) {
   validation <- match.arg(validation)
-  state <- .validate_state(state, at_entry = TRUE)
+  state <- .invalidate_survey_records(.validate_state(state, at_entry = TRUE))
   execution <- .prepare_execution(validate_processes(processes))
   .validate_field_plan(execution$processes, state)
+  if (execution$has_survey && is.null(state$survey_seed)) {
+    state$survey_seed <- .standalone_survey_seed()
+  }
   time <- .as_count(time, "time")
   state <- .open_kinship(state)
   result <- .run_processes(

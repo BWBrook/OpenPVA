@@ -2,7 +2,7 @@
 
 ## Status
 
-This is the active engine contract for OpenPVA 2.1.0. It describes what a
+This is the active engine contract for OpenPVA 2.2.0. It describes what a
 process may do, what the engine owns and what strict validation checks. The
 package tests in `tests/testthat/` are its executable form.
 
@@ -24,8 +24,10 @@ branch, global registry, lifecycle DSL, plugin manager or class hierarchy. A
 - `kinship`: the kinship of the living population when pedigree tracking is
   on, otherwise `NULL` (see Pedigree).
 - `max_dense_kinship` sets the maximum number of dense slots per replicate.
-- `markers`: the neutral genotypes of the living population when
-  `n_loci > 0`, otherwise `NULL` (see Neutral loci).
+- `markers` holds genotypes when `n_loci > 0`, including any retained sires.
+- With a declared `mate_field`, `sires` holds the field name and exit records
+  of referenced departed males. A state running a survey also carries its
+  private `survey_seed`. Strict validation protects both additions.
 
 Core population fields are `id`, `sex`, `age`, `alive`, `mother_id`,
 `father_id`, `origin` and `entry_time`. Any other field is the modeller's, with
@@ -105,9 +107,12 @@ through the ordered list against the initial state:
   caught even though net abundance is unchanged. A process reports one loss
   type and one entry type per execution.
 
-Fast validation skips the structural comparison. Parentage and individual
-accounting counts are checked in both modes, which give identical biological
-results for valid inputs.
+Both modes validate the process plan, check parent IDs when genetics is active,
+require non-negative whole accounting event values and construct cohort counts
+from the actual changes to the population. Strict mode calls
+`.validate_transition()` to reconcile event totals with entries and losses
+and check declared writes, column types and engine-owned fields. Fast mode
+skips that function. Valid processes produce identical biological results.
 
 ## Accounting ledger
 
@@ -130,13 +135,20 @@ Initial parent IDs may refer to later rows. The engine evaluates them in
 pedigree order. Supply an aligned matrix when starting animals have known
 kinship outside the recorded ancestry. Each missing parent represents an
 independent, unrelated contribution. Either known parent may die after
-pairing and before birth in the same interval.
+pairing and before birth in the same interval. With
+`pva_state(mate_field = "mate_id")`, a female may retain a sire across
+intervals. A departed sire's records expire when his last living female
+reference disappears. A subsequent birth cannot use his historical ancestor
+row. For `newborn_fields(mothers, fathers, pop, state, context, params)`,
+index `pop` with the supplied row indices. When required, the engine appends
+sire attributes at exit to this callback's living rows. An unknown sire has
+an `NA` row. `state$population` always holds the living population.
 
 Small populations use reusable dense slots with deferred offspring rows.
 Callbacks receive R values with copy-on-modify semantics, so they cannot
 silently change another process's kinship. Above the dense limit the engine
 tracks parent indices and inbreeding in a compact ledger. It traces the
-ancestors of each distinct breeding pair, preserving the covariance of any
+ancestors of batches of distinct breeding pairs, preserving the covariance of any
 related starting animals. The ledger grows with recorded ancestry. Starting animals
 with nonzero mutual kinship retain a dense covariance block. Request selected living pairs with
 `kinship_matrix(state, ids)`. Population-wide mean kinship uses a weighted
@@ -150,19 +162,25 @@ through the pedigree. An initial individual without recorded parents carries
 two unique alleles at every locus. A newborn takes one of each parent's two
 copies at each locus; an unknown parent contributes one new allele. The engine
 adds genotypes where it records births and introductions, so a parent lost
-earlier in the interval still transmits, and it drops the genotypes of the
-dead when the interval ends. A supplied kinship matrix is accepted with
+earlier in the interval still transmits. At the boundary it keeps genotypes
+for the living and any referenced departed sire. Genetic summaries describe
+the living population. A supplied kinship matrix is accepted with
 `n_loci > 0` only when recorded initial parentage reproduces it.
 
-Segregation draws come from marker-only L'Ecuyer substreams. Counting from
-the start of a replicate's stream, demography uses substream 0, ensemble
-builders 1, genotypes dropped while a state is constructed 2, and segregation
-during the replicate 3. `run_scenario()` assigns substream 3 of each
-replicate's own stream, so replicates segregate independently even when
-`init_fun` returns one state built beforehand. The demographic stream is never
-advanced, so a seeded run gives identical census, events, accounting and
-ledger with and without loci. With `n_loci = 0` the slot is `NULL` and no
-marker code runs.
+Each replicate has the following L'Ecuyer-CMRG substreams, numbered from zero.
+
+| Offset | Draws |
+|---|---|
+| 0 | Demographic processes |
+| 1 | Ensemble member builder |
+| 2 | Initial marker gene drop inside a replicate's initializer |
+| 3 | Initial marker gene drop within a member builder (two jumps from substream 1) |
+| 4 | Subsequent segregation in the replicate |
+| 5 | Visit schedules, detection and other callbacks inside surveys |
+
+A seeded scenario records the allocation in `provenance$substreams`. A prebuilt
+family can share initial genotypes across replicates. Each replicate starts
+its subsequent segregation and survey draws in its own stream.
 
 Kinship-aware mate choice compares kinships after rounding to a grid of
 2^-30. The dense and traced stores agree to rounding error, and the grid
@@ -174,7 +192,8 @@ makes them rank and admit the same mates.
 work is dispatched. A replicate consumes its stream in declared process order,
 so results are bit-identical for a given seed whether replicates run serially,
 on fork workers or on a PSOCK cluster. An unseeded call first draws one root seed from the caller. The remaining
-simulation restores the caller's RNG on exit, including on error. Processes may draw random numbers but
+simulation restores the caller's RNG on exit, including on error and when a
+Box–Muller normal is pending. Processes may draw random numbers but
 never call `set.seed()`. Reordering a lifecycle is a model change and changes
 the draws.
 
@@ -185,6 +204,14 @@ Step `t` is the interval `t → t + 1`. Every process in the list sees
 A census is an ordinary non-mutating process, and its position defines what it
 observes. An optional initial census describes the state at year 0;
 `summarise_pva()` labels the census of interval `t` as year `t + 1`.
+
+A survey writes an observation to a global in process order. Each record
+includes run, phase, interval index, duration, visit status, count and detected
+IDs. Skipping writes a fresh record with a missing count and an empty ID vector.
+A `survey_quota()` callback
+requires an observation from this execution and interval, then applies its
+rule or explicit skip policy. The management action can affect subsequent
+demography. Observation alone advances only the survey substream.
 
 ## Retention
 
