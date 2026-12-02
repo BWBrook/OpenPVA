@@ -25,7 +25,9 @@
   `col`.
 - *Development provenance:* Developed iteratively in-house by Barry W. Brook
   and Google Gemini 4 Neon (presentation, visual inspection, documentation,
-  and UX polish on top of the frozen `2.2.0` simulation core).
+  and UX polish on top of the frozen `2.2.0` simulation core), with an
+  independent read-only cross-lab challenge audit by OpenAI Codex
+  (`gpt-6.2-astra`).
 
 ## OpenPVA 2.2.0
 

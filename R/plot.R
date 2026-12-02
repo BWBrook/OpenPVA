@@ -135,7 +135,9 @@ plot.pva_ensemble <- function(x, y = "p_ever_below", by = NULL, ...) {
   if (!.is_name(y) || !is.numeric(x[[y]])) {
     .stop("y must name one numeric summary column of the ensemble")
   }
-  if (is.null(by)) by <- attr(x, "provenance")$design
+  if (is.null(by)) {
+    by <- intersect(attr(x, "provenance")$design, names(x))
+  }
   if (!is.character(by) || !length(by) || !all(by %in% names(x))) {
     .stop("by must name one or more columns of the ensemble")
   }
@@ -156,7 +158,7 @@ plot.pva_ensemble <- function(x, y = "p_ever_below", by = NULL, ...) {
   )
   position <- seq_len(nrow(table))
   dots <- list(...)
-  ink <- if (is.null(dots[["col"]])) "#1F4E79" else rep_len(dots[["col"]], nrow(table))
+  ink <- rep_len(if (is.null(dots[["col"]])) "#1F4E79" else dots[["col"]], nrow(table))
   dots[["col"]] <- NULL
   xaxt <- if (is.null(dots$xaxt)) graphics::par("xaxt") else dots$xaxt
   dots$xaxt <- "n"

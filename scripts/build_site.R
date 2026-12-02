@@ -12,6 +12,20 @@ if (!requireNamespace("OpenPVA", quietly = TRUE)) {
   stop("Install OpenPVA first (e.g. R CMD INSTALL .) before building the site.", call. = FALSE)
 }
 
+root_abs <- normalizePath(".", mustWork = TRUE)
+site_abs <- normalizePath("site", mustWork = TRUE)
+out_abs <- normalizePath(out_dir, mustWork = FALSE)
+
+same_or_inside <- function(a, b) {
+  a <- sub("/+$", "", a)
+  b <- sub("/+$", "", b)
+  identical(a, b) || startsWith(a, paste0(b, "/"))
+}
+if (same_or_inside(site_abs, out_abs) || same_or_inside(out_abs, site_abs) ||
+    same_or_inside(root_abs, out_abs)) {
+  stop("Refusing to overwrite repository root or site/ source directory: ", out_dir, call. = FALSE)
+}
+
 unlink(out_dir, recursive = TRUE, force = TRUE)
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 

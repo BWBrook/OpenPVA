@@ -25,6 +25,9 @@
     }
     return("custom")
   }
+  if (grepl("inbreed", paste(nm, desc))) {
+    return("demography")
+  }
   if (grepl("catastroph|environment|climate|weather|cyclone|storm|drought", paste(nm, desc)) ||
       (length(writes) && all(grepl("^globals\\.", writes)) && !grepl("survey", nm))) {
     return("environment")
@@ -62,9 +65,11 @@
   if (inherits(x, "pva_lifecycle")) {
     return(list(already = x))
   }
+  state_source <- "supplied"
   if (inherits(x, "pva_run")) {
     if (is.null(state) && length(x$states)) {
       state <- x$states[[1L]]
+      state_source <- "final"
     }
     x <- x$scenario
   }
@@ -88,6 +93,7 @@
     state <- .validate_state(state)
     meta$state <- list(
       n_living = length(state$population$id),
+      source = state_source,
       fields = names(state$population),
       pedigree = !is.null(state$kinship),
       n_loci = if (is.null(state$markers)) 0L else state$markers$n_loci,
@@ -164,6 +170,7 @@ describe_lifecycle <- function(x, state = NULL) {
       meta <- attr(extracted$already, "metadata")
       meta$state <- list(
         n_living = length(state$population$id),
+        source = "supplied",
         fields = names(state$population),
         pedigree = !is.null(state$kinship),
         n_loci = if (is.null(state$markers)) 0L else state$markers$n_loci,
@@ -216,6 +223,16 @@ describe_lifecycle <- function(x, state = NULL) {
   out
 }
 
+`[.pva_lifecycle` <- function(x, ...) {
+  out <- NextMethod("[")
+  if (is.data.frame(out)) {
+    attr(out, "edges") <- NULL
+    attr(out, "metadata") <- NULL
+    class(out) <- setdiff(class(out), "pva_lifecycle")
+  }
+  out
+}
+
 print.pva_lifecycle <- function(x, ...) {
   meta <- attr(x, "metadata")
   edges <- attr(x, "edges")
@@ -236,8 +253,9 @@ print.pva_lifecycle <- function(x, ...) {
   header_parts <- c(header_parts, step_label)
   if (!is.null(meta$state)) {
     st <- meta$state
+    n_tag <- if (identical(st$source, "final")) "N_end" else "N"
     st_bits <- c(
-      sprintf("N = %d", st$n_living),
+      sprintf("%s = %d", n_tag, st$n_living),
       if (st$pedigree) "pedigree: on" else "pedigree: off",
       if (st$n_loci > 0L) sprintf("loci: %d", st$n_loci) else NULL,
       if (!is.null(st$mate_field)) sprintf("mate_field: %s", st$mate_field) else NULL
@@ -272,7 +290,7 @@ print.pva_lifecycle <- function(x, ...) {
 }
 
 .escape_mermaid <- function(x) {
-  gsub("\"", "'", x, fixed = TRUE)
+  gsub("\"", "#quot;", x, fixed = TRUE)
 }
 
 format_lifecycle <- function(x, format = c("text", "mermaid", "dot"), state = NULL) {
@@ -514,9 +532,10 @@ plot.pva_lifecycle <- function(x, show_flows = TRUE, main = NULL, ...) {
   }
   if (!is.null(meta$state)) {
     st <- meta$state
+    n_tag <- if (identical(st$source, "final")) "N_end" else "N"
     sub_bits <- c(
       sub_bits,
-      sprintf("N0 = %d", st$n_living),
+      sprintf("%s = %d", n_tag, st$n_living),
       if (st$pedigree) "pedigree = TRUE" else NULL,
       if (st$n_loci > 0L) sprintf("n_loci = %d", st$n_loci) else NULL,
       if (!is.null(st$mate_field)) sprintf("mate_field = '%s'", st$mate_field) else NULL
@@ -556,9 +575,10 @@ plot.pva_lifecycle <- function(x, show_flows = TRUE, main = NULL, ...) {
     n_top <- ceiling(n / 2)
     n_bot <- n - n_top
     n_cols <- max(n_top, n_bot)
-    margin_x <- 9
-    gap_x <- 4.5
-    box_w <- min(18.5, (100 - 2 * margin_x - (n_cols - 1L) * gap_x) / n_cols)
+    margin_x <- if (n_cols <= 6L) 9 else 4
+    avail_w <- 100 - 2 * margin_x
+    gap_x <- if (n_cols > 1L) min(4.5, avail_w / (3 * n_cols)) else 0
+    box_w <- max(1.5, min(18.5, (avail_w - (n_cols - 1L) * gap_x) / n_cols))
     total_w <- n_cols * box_w + (n_cols - 1L) * gap_x
     start_x <- (100 - total_w) / 2
     col_x <- start_x + (seq_len(n_cols) - 1L) * (box_w + gap_x) + box_w / 2
@@ -606,16 +626,18 @@ plot.pva_lifecycle <- function(x, show_flows = TRUE, main = NULL, ...) {
   loop_col <- "#7D919A"
   if (!two_row) {
     y_bot <- cy[1L] - box_h / 2 - 11
+    x_out <- if (n == 1L) cx[1L] + box_w * 0.24 else cx[n]
+    x_in <- if (n == 1L) cx[1L] - box_w * 0.24 else cx[1L]
     graphics::lines(
-      c(cx[n], cx[n], cx[1L]),
+      c(x_out, x_out, x_in),
       c(cy[n] - box_h / 2 - 0.5, y_bot, y_bot),
       col = loop_col, lwd = 1.6, lty = 2
     )
     graphics::arrows(
-      cx[1L], y_bot, cx[1L], cy[1L] - box_h / 2 - 0.8,
+      x_in, y_bot, x_in, cy[1L] - box_h / 2 - 0.8,
       length = 0.08, angle = 24, col = loop_col, lwd = 1.6
     )
-    graphics::text((cx[1L] + cx[n]) / 2, y_bot - 3.0, dt_lbl, cex = 0.74, col = "#5B6F78", font = 3)
+    graphics::text((x_out + x_in) / 2, y_bot - 3.0, dt_lbl, cex = 0.74, col = "#5B6F78", font = 3)
   } else {
     left_x <- min(cx) - box_w / 2 - 3.8
     graphics::lines(

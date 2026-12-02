@@ -208,4 +208,85 @@ test_that("Layer 4 UX fixes: shift_logit handles empty ifelse(), ensemble subset
   on.exit(grDevices::dev.off(), add = TRUE)
   expect_silent(plot(ens, y = "p_ever_below", by = "label", col = c("#B84A39", "#1B6B78")))
   expect_silent(plot(ens, y = "p_ever_below", by = "label", col = "#1B6B78"))
+  # Default col must draw non-NA intervals for all members, and subsetted design cols must auto-label
+  expect_silent(plot(sub_ens, y = "p_ever_below"))
+  ens3 <- run_pva_ensemble(
+    design = data.frame(s = c(0.7, 0.8, 0.9), label = c("low", "mid", "high"), pair = 1L,
+                        stringsAsFactors = FALSE),
+    build = function(row) list(
+      n_steps = 5L,
+      init_fun = function() pva_population(sex = rep(c("F", "M"), 5L), age = 2L),
+      processes = list(survival_process(row$s), census_process())
+    ),
+    n_runs = 10L,
+    seed = 42L,
+    seed_by = "pair",
+    summarise = function(run, row) summarise_pva(run, threshold = 3)
+  )
+  expect_identical(length(unique(ens3$member_seed)), 1L)
+  cap <- new.env(parent = emptyenv())
+  cap$cols <- NULL
+  suppressMessages(trace(
+    graphics::segments,
+    tracer = bquote(.(cap)$cols <- col),
+    print = FALSE
+  ))
+  on.exit(suppressMessages(untrace(graphics::segments)), add = TRUE)
+  plot(ens3, y = "p_ever_below")
+  expect_length(cap$cols, 3L)
+  expect_false(anyNA(cap$cols))
+})
+
+test_that("Astra challenge regressions: pva_lifecycle subsetting, N_end label, roles, escaping, and large-n layout", {
+  # Subsetting pva_lifecycle drops lifecycle class so print() works cleanly on any slice
+  sc <- scenario_spec(
+    name = "die", n_runs = 1L, n_steps = 1L, seed = 5L,
+    init_fun = function() {
+      pva_state(
+        pva_population(sex = c("F", "M"), age = 2L),
+        globals = list(inbreeding_proxy = 0)
+      )
+    },
+    processes = list(
+      inbreeding_proxy_process(function(pop, state, context, params) 10, generation_time = 2),
+      survival_process(0),
+      census_process()
+    )
+  )
+  run <- run_scenario(sc, keep = c("census", "state"))
+  lc <- describe_lifecycle(run)
+  expect_identical(lc$role[[1L]], "demography")
+  expect_identical(attr(lc, "metadata")$state$source, "final")
+  txt <- paste(utils::capture.output(print(lc)), collapse = "\n")
+  expect_match(txt, "N_end = 0")
+  expect_false(grepl("N0 = 0", txt, fixed = TRUE))
+
+  sub_lc <- lc[, c("name", "role")]
+  expect_false(inherits(sub_lc, "pva_lifecycle"))
+  expect_s3_class(sub_lc, "data.frame")
+  expect_null(attr(sub_lc, "edges"))
+  expect_output(print(sub_lc), "inbreeding_proxy")
+
+  # Double quotes preserved via Mermaid #quot; entity
+  quoted <- pva_process('step "A"', function(state, context, params) pva_result(state))
+  mmd <- format_lifecycle(list(quoted), "mermaid")
+  expect_match(mmd, "#quot;A#quot;", fixed = TRUE)
+
+  # Single-step and 39-step diagrams keep strictly positive box widths
+  tf <- tempfile(fileext = ".pdf")
+  on.exit(unlink(tf), add = TRUE)
+  grDevices::pdf(tf, width = 9, height = 5)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  cap_w <- new.env(parent = emptyenv())
+  cap_w$widths <- numeric()
+  suppressMessages(trace(
+    OpenPVA:::.draw_rounded_box,
+    tracer = bquote(.(cap_w)$widths <- c(.(cap_w)$widths, x1 - x0)),
+    print = FALSE
+  ))
+  on.exit(suppressMessages(untrace(OpenPVA:::.draw_rounded_box)), add = TRUE)
+  plot(describe_lifecycle(list(age_process())))
+  plot(describe_lifecycle(rep(list(age_process()), 39L)))
+  expect_true(length(cap_w$widths) > 0L)
+  expect_true(all(cap_w$widths > 0))
 })

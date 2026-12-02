@@ -21,7 +21,7 @@ Verify argument names against live formals (`args(OpenPVA::fn)`). The most frequ
 | `env_ar1()` | `env_ar1(sd = 1, phi = 0, cor = NULL, names = NULL)` | Autocorrelation is `phi` (not `rho`), with `abs(phi) < 1`. |
 | `catastrophe_process()` | `catastrophe_process(probability, mortality = NULL, eligible = NULL, name = "catastrophe", ...)` | Effect argument is `mortality` (fraction killed, or function), not `survival_multiplier`. |
 | `ceiling_density_multiplier()` | `ceiling_density_multiplier(n, capacity)` | Second argument is `capacity` (not `ceiling` or `K`). |
-| `beverton_holt_multiplier()` | `beverton_holt_multiplier(n, capacity, growth)` | Requires `growth > 1`. |
+| `beverton_holt_multiplier()` | `beverton_holt_multiplier(n, capacity, growth)` | Requires `growth >= 1` (`growth = 1` returns `1`). |
 | `reproduction_process()` | `reproduction_process(breeding_probability, litter_size, offspring_sex, mate = NULL, require_mate = !is.null(mate), newborn_fields = NULL, newborn_field_names = character(), inherit = character(), ...)` | When the population has custom user columns (e.g. `mate_id`, `patch_id`), list their names in `newborn_field_names` (or `inherit`) and return them from `newborn_fields`. |
 | `age_sex_rate()` | `age_sex_rate(table, value, missing_sex = c("error", "zero"))` | Pass `missing_sex = "zero"` for female-only fecundity tables in a two-sex population. |
 | `survey_process()` / `survey_quota()` | `survey_process(detection, eligible = NULL, when = TRUE, field = "survey", ...)` and `survey_quota(rule, field = "survey", on_skip = "error")` | Place `survey_process()` **before** the management process consuming `survey_quota()`. On unvisited intervals (`when`), `on_skip = "error"` intentionally errors unless set to a count (e.g. `0L`) or callback. |
@@ -34,14 +34,16 @@ Never present stochastic PVA results without running these five checks in order:
 
 1. **Validate and visually inspect the lifecycle before simulating:**
    ```r
-   validate_processes(scenario$processes, scenario$init_fun())
-   lc <- describe_lifecycle(scenario, state = scenario$init_fun())
+   init_state <- scenario$init_fun()
+   if (!inherits(init_state, "pva_state")) init_state <- pva_state(init_state)
+   validate_processes(scenario$processes, init_state)
+   lc <- describe_lifecycle(scenario, state = init_state)
    print(lc)
    plot(lc)                       # base-R flow diagram
    cat(format_lifecycle(lc, "mermaid"), "\n")
    ```
 2. **Check deterministic expectations against `life_table_metrics()`:**
-   Verify $\lambda$, $R_0$, and `generation_time` match the intended vital rates and census convention (`timing = "post_breeding"` vs `"pre_breeding"`, `plus_group = TRUE/FALSE`) before interpreting stochastic risk.
+   Verify λ, R₀, and `generation_time` match the intended vital rates and census convention (`timing = "post_breeding"` vs `"pre_breeding"`, `plus_group = TRUE/FALSE`) before interpreting stochastic risk.
 3. **Run a small smoke test under `validation = "strict"` and verify accounting:**
    ```r
    smoke <- run_scenario(scenario, validation = "strict")
@@ -49,7 +51,7 @@ Never present stochastic PVA results without running these five checks in order:
    ```
    Only switch to `validation = "fast"` for large production runs *after* `strict` passes cleanly.
 4. **Use common random numbers when comparing management or structural options:**
-   In `run_pva_ensemble()`, set `seed` explicitly and use `seed_by` (or `seed_by = NULL` when all design rows share the same replicate streams) so strategy contrasts aren't inflated by Monte Carlo noise.
+   In `run_pva_ensemble()`, `seed_by = NULL` assigns a distinct seed to every row. To share common replicate streams across strategies, include a shared grouping column in `design` and pass it to `seed_by` (e.g., a constant column `pair = 1L` with `seed_by = "pair"` to pair every row, or `seed_by = "climate"` to pair management strategies within each climate regime).
 5. **Preserve provenance and uncertainty:**
    Report `p_ever_below` with Wilson limits (`p_ever_below_lower`, `p_ever_below_upper`), `ema` / `ema_mcse`, `n_runs`, `seed`, and `attr(ensemble, "provenance")`. Subsetting `ensemble[, cols]` retains class `pva_ensemble` and its `provenance` attribute.
 
@@ -141,4 +143,4 @@ selective_cull <- pva_process(
 - **Extinct replicates (`N == 0`):** Every custom callback must safely return a length-0 vector or unmodified `pva_result(state)` when `length(pop$id) == 0L`. (Built-in `shift_logit()` and `.per_individual()` handle empty `logical(0)` from `ifelse()` safely.)
 - **Repeated standalone `execute_processes()` with surveys:** Always pass the returned `out$state` into the next step; re-entering the same initial state at the same caller RNG position derives the same survey stream.
 - **Pedigree scaling:** Dense kinship is used up to `max_dense_kinship = 2000L`, switching automatically to level-batched sparse ancestor tracing above that threshold. Keep `max_dense_kinship` at default unless profiling large populations.
-- **Genetics without perturbing demography:** Enabling `n_loci > 0` never alters demographic draws in a seeded run; use `census_process(genetic_metrics())` to record `mean_F`, `expected_heterozygosity`, and `allelic_richness` over time alongside `n_alive`.
+- **Genetics without perturbing demography:** Enabling `n_loci > 0` never alters demographic draws in a seeded run; use `census_process(genetic_metrics())` to record `mean_inbreeding`, `expected_heterozygosity`, and `allelic_richness` over time alongside `n_alive`.

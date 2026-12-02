@@ -240,14 +240,17 @@ par(op)
 ## 4. Paired management ensemble and genetic retention
 
 `run_pva_ensemble()` separates the experimental design from the inner Monte
-Carlo replicates and pairs replicate streams across strategies when `seed_by`
-is omitted. Subsetting the returned `pva_ensemble` data frame keeps its
-provenance header intact:
+Carlo replicates. Supplying a shared grouping column in `seed_by` (here a
+constant column `pair = 1L`) pairs all three strategies on the exact same
+replicate streams (`seed_by = NULL` gives each row an independent seed).
+Subsetting the returned `pva_ensemble` data frame keeps its provenance header
+intact:
 
 ```{r ensemble}
 design <- data.frame(
   strategy = c("status_quo", "adaptive", "fixed"),
   label = c("Status quo", "Adaptive", "Fixed 12-yr"),
+  pair = 1L,
   stringsAsFactors = FALSE
 )
 
@@ -256,9 +259,11 @@ ens <- run_pva_ensemble(
   build = function(row) build_island(row$label, row$strategy),
   n_runs = 40L,
   summarise = function(run, row) summarise_pva(run, threshold = 15),
-  seed = 2026L
+  seed = 2026L,
+  seed_by = "pair"
 )
 
+stopifnot(length(unique(ens$member_seed)) == 1L)
 ens[, c("label", "p_ever_below", "ema", "final_mean")]
 ```
 

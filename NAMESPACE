@@ -1,4 +1,5 @@
 S3method("[",pva_ensemble)
+S3method("[",pva_lifecycle)
 S3method(plot,pva_ensemble)
 S3method(plot,pva_lifecycle)
 S3method(plot,pva_run)

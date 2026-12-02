@@ -7,6 +7,7 @@
 \alias{print.pva_run}
 \alias{print.pva_ensemble}
 \alias{[.pva_ensemble}
+\alias{[.pva_lifecycle}
 \title{Print and subset OpenPVA objects}
 \usage{
 \method{print}{pva_state}(x, ...)
@@ -22,10 +23,12 @@
 \method{print}{pva_ensemble}(x, ...)
 
 \method{[}{pva_ensemble}(x, ...)
+
+\method{[}{pva_lifecycle}(x, ...)
 }
 \arguments{
 \item{x}{An OpenPVA state, process, scenario, lifecycle, run or ensemble.}
 \item{\dots}{Additional arguments passed to the underlying data-frame print or subset method.}
 }
-\description{Summarise an OpenPVA object, or subset a \code{pva_ensemble} data frame while preserving its provenance metadata (replicate count, root seed and design columns).}
-\value{For \code{print} methods, \code{x} invisibly. For \code{[}, a subsetted \code{pva_ensemble} data frame (preserving provenance) or a vector when reduced to a single column.}
+\description{Summarise an OpenPVA object, subset a \code{pva_ensemble} data frame while preserving its provenance metadata, or slice a \code{pva_lifecycle} table into a plain data frame.}
+\value{For \code{print} methods, \code{x} invisibly. For \code{[} on \code{pva_ensemble}, a subsetted \code{pva_ensemble} data frame (preserving provenance) or a vector when reduced to a single column. For \code{[} on \code{pva_lifecycle}, a plain data frame or vector.}

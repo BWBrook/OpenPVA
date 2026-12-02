@@ -108,13 +108,14 @@ col_sq <- "#B84A39"
 col_ar <- "#1B6B78"
 col_an <- "#C88A2B"
 
-# Run one paired ensemble on a single worker so we retain the exact replicate
-# objects used to compute Panel C and plot identical data across Panels A–C.
+# Run one paired common-random-number ensemble (constant seed_by = "pair") on
+# one worker so Panels A–C plot the exact same 300 paired replicates.
 stored_runs <- new.env(parent = emptyenv())
 ens <- run_pva_ensemble(
   design = data.frame(
     strategy = c("status_quo", "adaptive_release", "annual_release"),
     label = c("Status quo", "Survey-triggered", "Fixed 15-yr release"),
+    pair = 1L,
     stringsAsFactors = FALSE
   ),
   build = function(row) build_island_scenario(row$label, row$strategy),
@@ -124,8 +125,10 @@ ens <- run_pva_ensemble(
     summarise_pva(run, threshold = threshold)
   },
   seed = 202603L,
+  seed_by = "pair",
   workers = 1L
 )
+stopifnot(length(unique(ens$member_seed)) == 1L)
 run_sq <- stored_runs[["status_quo"]]
 run_ar <- stored_runs[["adaptive_release"]]
 
