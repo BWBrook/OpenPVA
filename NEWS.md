@@ -1,5 +1,43 @@
 # OpenPVA news
 
+## OpenPVA 2.2.0
+
+- Target removals, ceilings, translocations and individual treatments with
+  successive weighted draws. Count events report unmet demand. `assign_process()`
+  writes a typed treatment, dependency, or group field and accepts a custom
+  event name.
+- `mating_process()` records seasonal sires with male reproductive skew,
+  capacities and local mating. A state with a declared `mate_field` retains
+  a departed sire's attributes, kinship and alleles while a living female
+  references him. In `newborn_fields`, the supplied population appends any
+  departed sires needed by the litter with their attributes at exit and
+  `alive = FALSE`. Staggered mating can preserve other dams' sire records with
+  `clear = FALSE`. The grizzly example uses the new mating process.
+- `survey_process()` records imperfect counts and detected IDs on scheduled visits using
+  replicate substream 5. `survey_quota()` applies a decision rule to the
+  current observation and handles missed visits explicitly. Seeded runs also
+  preserve a caller's pending Box–Muller normal.
+- Litter distributions and offspring sex ratios accept individual rate
+  callbacks. `qbeta_norm()` maps Gaussian environmental variation to beta
+  rates. `life_table_metrics()` projects either breeding census convention
+  with a finite or repeating terminal age, and reports mean maternal age in
+  the stable population and in a newborn cohort.
+  `summarise_pva()` reports expected minimum abundance and its Monte Carlo
+  standard error.
+- Traced pedigrees batch parental kinship queries. The documentation and
+  Rosetta Stone vignette incorporate the recovered spatial GAPPS II 1.3
+  command and species scripts.
+- *Development provenance:* Developed under Barry W. Brook's direction using
+  independent multi-model sessions coordinated through `BWBrook/research-advisor`:
+  2.2.0 backbone implementation, B4 hardening, harvest integration, and
+  R 4.1.0 / R-devel verification by OpenAI Codex (`gpt-6.2-astra`); B1/B3
+  cross-critique by Anthropic Claude Opus 5.5, with level-batched traced
+  pedigree propagation, half-year herd vignette, assignment coercion design,
+  and final B5 diff audit by Anthropic Claude Fable 5.2; B1–B3 gap analysis,
+  `qbeta_norm()` upper-tail guard, and initial `mate_field` founder checks
+  from Google Gemini 4 Carbon (High); GAPPS II 1.3 archive synthesis,
+  independent verification, and adjudication by Google Gemini 4 Neon.
+
 ## OpenPVA 2.1.1
 
 - Accept R-devel (`R >= 4.7.0`) `.Random.seed` headers incorporating

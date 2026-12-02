@@ -80,8 +80,8 @@ run_scenario <- function(
     root_seed <- sample.int(.Machine$integer.max, 1L)
   }
   .with_rng_restored({
-    RNGkind("L'Ecuyer-CMRG", "Inversion", "Rejection")
-    set.seed(root_seed)
+    .set_pva_seed(root_seed)
+    rng_kind <- RNGkind()
     streams <- .make_replicate_streams(scenario$n_runs)
     payload <- list(
       scenario = scenario,
@@ -116,8 +116,10 @@ run_scenario <- function(
     ledgers = if ("ledger" %in% keep) lapply(runs, `[[`, "ledger") else NULL,
     provenance = list(
       root_seed = as.integer(root_seed),
-      rng_kind = c("L'Ecuyer-CMRG", "Inversion", "Rejection"),
+      rng_kind = rng_kind,
       streams = streams,
+      substreams = c(demography = 0L, ensemble_builder = 1L, initial_markers = 2L,
+                     builder_markers = 3L, segregation = 4L, survey = 5L),
       validation = validation,
       process_plan = payload$execution$plan,
       package_version = as.character(utils::packageVersion("OpenPVA")),
@@ -253,7 +255,6 @@ print.pva_run <- function(x, ...) {
 
 .replicate_worker <- function(run_id, payload) {
   .with_rng_restored({
-    RNGkind("L'Ecuyer-CMRG", "Inversion", "Rejection")
     assign(".Random.seed", payload$streams[[run_id]], envir = .GlobalEnv)
     .run_replicate(
       scenario = payload$scenario,
@@ -281,9 +282,11 @@ print.pva_run <- function(x, ...) {
   } else {
     pva_state(initial)
   }
+  state <- .invalidate_survey_records(state)
   if (!is.null(state$markers)) {
-    state$markers$seed <- .marker_stream(stream, 4L)
+    state$markers$seed <- .rng_substream(stream, 4L)
   }
+  if (execution$has_survey) state$survey_seed <- .rng_substream(stream, 5L)
   .validate_field_plan(execution$processes, state)
   state <- .open_kinship(state)
   keep_events <- "events" %in% keep
@@ -379,19 +382,47 @@ print.pva_run <- function(x, ...) {
   streams
 }
 
-.with_rng_restored <- function(expr) {
-  old_kind <- RNGkind()
-  had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-  if (had_seed) {
-    old_seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-  }
-  on.exit({
-    do.call(RNGkind, as.list(old_kind))
-    if (had_seed) {
-      assign(".Random.seed", old_seed, envir = .GlobalEnv)
-    } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-      rm(".Random.seed", envir = .GlobalEnv)
+.pva_rng_header <- function(header) {
+  # CMRG, Inversion and Rejection. Preserve additional kind digits on R-devel.
+  as.integer(header %/% 100000L * 100000L + 10407L)
+}
+
+.set_pva_seed <- function(seed, header = .pva_rng_header(.GlobalEnv$.Random.seed[1L])) {
+  # R's CMRG initialisation in RNG.c. Public set.seed()/RNGkind() discard a
+  # caller's cached Box-Muller deviate, which is absent from .Random.seed.
+  # Each LCG product is an exact integer smaller than 2^49.
+  word <- as.double(seed)
+  for (i in seq_len(50L)) word <- (69069 * word + 1) %% 2^32
+  words <- numeric(6L)
+  for (i in seq_along(words)) {
+    repeat {
+      word <- (69069 * word + 1) %% 2^32
+      if (word < 4294944443) break
     }
-  }, add = TRUE)
+    words[i] <- if (word >= 2^31) word - 2^32 else word
+  }
+  words[words == -2^31] <- NA_real_
+  assign(".Random.seed", c(header, as.integer(words)), envir = .GlobalEnv)
+}
+
+.rng_substream <- function(seed, ahead) {
+  for (step in seq_len(ahead)) seed <- parallel::nextRNGSubStream(seed)
+  seed
+}
+
+.with_rng_restored <- function(expr) {
+  old <- .GlobalEnv$.Random.seed
+  if (is.null(old)) {
+    stats::runif(1L)
+    initial <- .GlobalEnv$.Random.seed
+    on.exit({
+      # Restore the uniform generator R will use when no binding exists.
+      assign(".Random.seed", initial, envir = .GlobalEnv)
+      stats::runif(1L)
+      rm(".Random.seed", envir = .GlobalEnv)
+    })
+  } else {
+    on.exit(assign(".Random.seed", old, envir = .GlobalEnv))
+  }
   expr
 }

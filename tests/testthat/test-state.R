@@ -58,3 +58,58 @@ test_that("add_individuals allocates ids and demands complete initialisation", {
   )
   expect_error(add_individuals(state, sex = "F", age = 0L, patch = 1L), "has type")
 })
+
+test_that("population constructors strip vector names and reject other attributes", {
+  pop <- pva_population(
+    sex = c(f1 = "F", m1 = "M"),
+    age = c(f1 = 2L, m1 = 3L),
+    patch = c(north = "a"),
+    trait = c(f1 = 1.5, m1 = 2.5),
+    mate_id = c(f1 = 2L, m1 = NA_integer_)
+  )
+  expect_null(attributes(pop$age))
+  expect_null(attributes(pop$patch))
+  expect_null(attributes(pop$trait))
+  expect_null(attributes(pop$mate_id))
+
+  expect_error(
+    pva_population(sex = "F", age = 1L, stage = factor("adult")),
+    "without attributes"
+  )
+  expect_error(
+    pva_population(sex = "F", age = 1L, trait = structure(1, tag = "x")),
+    "without attributes"
+  )
+
+  state <- pva_state(pop, mate_field = "mate_id")
+  grown <- add_individuals(
+    state,
+    sex = c(f2 = "F"),
+    age = c(f2 = 1L),
+    patch = c(p = "b"),
+    trait = c(t = 3.5),
+    mate_id = c(m = NA_integer_)
+  )
+  expect_null(attributes(grown$population$trait))
+  expect_error(
+    add_individuals(
+      state,
+      sex = "F",
+      age = 1L,
+      patch = "b",
+      trait = structure(3.5, tag = "x"),
+      mate_id = NA_integer_
+    ),
+    "without attributes"
+  )
+
+  kill_males <- survival_process(function(pop, state, context, params) {
+    ifelse(pop$sex == "M", 0, 1)
+  })
+  for (mode in c("strict", "fast")) {
+    step1 <- execute_processes(state, list(kill_males), validation = mode)
+    expect_identical(step1$state$sires$records$id, 2L)
+    step2 <- execute_processes(step1$state, list(census_process()), validation = mode)
+    expect_identical(step2$state$sires$records$id, 2L)
+  }
+})

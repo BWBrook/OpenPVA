@@ -11,6 +11,9 @@ census_fixture <- function() {
 
 test_that("viability summaries follow their definitions", {
   summary <- summarise_pva(census_fixture(), threshold = 2)
+  expect_identical(tail(names(summary), 7L),
+                   c("final_q05", "final_q25", "final_median", "final_q75", "final_q95",
+                     "ema", "ema_mcse"))
   expect_identical(summary$n_runs, 4L)
   expect_identical(summary$horizon, 4L)
   expect_equal(summary$p_below_at_horizon, 0.25)
@@ -239,6 +242,36 @@ test_that("cache receipts include callbacks, their captured inputs and run revis
   key <- readRDS(list.files(cache, full.names = TRUE))$key
   expect_identical(key$revision$package_version, as.character(packageVersion("OpenPVA")))
   expect_identical(key$revision$validation, "fast")
+})
+
+test_that("ensemble members, socket workers and cache receipts share the full RNG kind", {
+  build <- function(row) {
+    draw <- stats::rbinom(1L, 1000L, 0.4)
+    list(n_steps = 1L, init_fun = function() pva_state(pva_population("F", draw)),
+         processes = list(census_process()))
+  }
+  summary <- function(result, row) {
+    data.frame(builder = result$scenario$init_fun()$population$age,
+               header = result$provenance$streams[[1L]][1L],
+               kind = paste(result$provenance$rng_kind, collapse = "/"))
+  }
+  design <- data.frame(x = 1:2)
+  cache <- tempfile()
+  kinds <- RNGkind()
+  on.exit(suppressWarnings(do.call(RNGkind, as.list(kinds))))
+  methods <- if (length(kinds) == 4L) c("Buggy BTPE", "BTPE") else "default"
+  for (method in methods) {
+    if (length(kinds) == 4L) suppressWarnings(do.call(RNGkind, list(binom.kind = method)))
+    serial <- run_pva_ensemble(design, build, 1L, summary, seed = 11L, cache_dir = cache)
+    socket <- run_pva_ensemble(design, build, 1L, summary, seed = 11L, workers = 2L,
+                               backend = "psock")
+    expect_identical(socket, serial)
+    effective <- c("L'Ecuyer-CMRG", "Inversion", "Rejection", if (length(kinds) == 4L) method)
+    expect_identical(unique(serial$kind), paste(effective, collapse = "/"))
+    expect_identical(attr(serial, "provenance")$rng_kind, effective)
+    expect_identical(readRDS(file.path(cache, "member-000001.rds"))$key$revision$rng_kind,
+                     effective)
+  }
 })
 
 test_that("stochastic builders and summaries use a reproducible member substream", {

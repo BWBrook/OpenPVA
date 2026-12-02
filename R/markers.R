@@ -1,7 +1,7 @@
 # Neutral-locus gene drop. The engine owns state$markers, a list with
 #   n_loci    number of unlinked neutral loci;
 #   id        individuals with a stored genotype: the living, plus those lost
-#             earlier in the current interval (a sire may die before birth);
+#             earlier in the interval and any retained sires;
 #   alleles   integer matrix with one row per id; columns 1..L hold the
 #             maternally inherited copy of each locus and L+1..2L the paternal;
 #   source    for every allele label, the individual it entered with;
@@ -12,34 +12,12 @@
 #
 # Substreams of one L'Ecuyer stream, counted from its start: 0 demography,
 # 1 ensemble builders, 2 initial gene drop in init_fun, 3 initial gene drop
-# in a builder, 4 subsequent segregation in each replicate's own stream.
-
-.marker_stream <- function(seed, ahead) {
-  for (step in seq_len(ahead)) seed <- parallel::nextRNGSubStream(seed)
-  seed
-}
-
-.with_marker_rng <- function(expr) {
-  old <- .GlobalEnv$.Random.seed
-  if (is.null(old)) {
-    stats::runif(1L)
-    initial <- .GlobalEnv$.Random.seed
-    on.exit({
-      # Restore the uniform generator R will use when no binding exists.
-      assign(".Random.seed", initial, envir = .GlobalEnv)
-      stats::runif(1L)
-      rm(".Random.seed", envir = .GlobalEnv)
-    })
-  } else {
-    on.exit(assign(".Random.seed", old, envir = .GlobalEnv))
-  }
-  expr
-}
+# in a builder, 4 subsequent segregation and 5 surveys in each replicate.
 
 .marker_seed <- function() {
   seed <- .GlobalEnv$.Random.seed
-  if (!is.null(seed) && seed[1L] %% 100L == 7L) return(.marker_stream(seed, 2L))
-  .with_marker_rng({
+  if (!is.null(seed) && seed[1L] %% 100L == 7L) return(.rng_substream(seed, 2L))
+  .with_rng_restored({
     # Positive 31-bit words satisfy both CMRG moduli and seed each component.
     words <- as.integer(stats::runif(6L, 1, .Machine$integer.max))
     c(.GlobalEnv$.Random.seed[1L] %/% 100L * 100L + 7L, words)
@@ -47,7 +25,7 @@
 }
 
 .marker_uniform <- function(seed, n) {
-  .with_marker_rng({
+  .with_rng_restored({
     # Changing only the uniform kind preserves Box-Muller's cached normal,
     # which R keeps outside .Random.seed. Keep the stored stream portable.
     header <- seed[1L]
@@ -96,7 +74,7 @@
     unknown <- is.na(parents[[side]])
     parent <- match(parents[[side]], markers$id)
     if (anyNA(parent[!unknown])) {
-      .stop("a parent has no stored genotype: parents must be living or lost in this interval")
+      .stop("a parent has no stored genotype")
     }
     value <- rep(NA_integer_, n * n_loci)
     if (!all(unknown)) {
@@ -147,12 +125,13 @@
   all(first < 4294967087) && all(last < 4294944443) && any(first > 0) && any(last > 0)
 }
 
-.validate_markers <- function(markers, population, next_id, at_entry) {
+.validate_markers <- function(markers, population, next_id, at_entry, retained = NULL) {
   ids <- population$id
+  expected <- if (length(retained)) sort.int(c(ids, retained)) else ids
   if (!is.list(markers) || !.is_count(markers$n_loci, 1L) || !is.integer(markers$id) ||
       !is.null(dim(markers$id)) || anyNA(markers$id) || any(markers$id < 1L | markers$id >= next_id) ||
-      is.unsorted(markers$id, strictly = TRUE) || anyNA(match(ids, markers$id)) ||
-      (at_entry && !identical(ids, markers$id)) ||
+      is.unsorted(markers$id, strictly = TRUE) || anyNA(match(expected, markers$id)) ||
+      (at_entry && !identical(expected, markers$id)) ||
       !is.matrix(markers$alleles) || !is.integer(markers$alleles) ||
       !all(dim(markers$alleles) == c(length(markers$id), 2 * markers$n_loci)) ||
       anyNA(markers$alleles) || any(markers$alleles < 1L | markers$alleles > length(markers$source)) ||

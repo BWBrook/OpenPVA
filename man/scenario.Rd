@@ -47,7 +47,7 @@ run_scenario(
 \code{scenario_spec()} bundles an initial state, an ordered lifecycle and a replicate design. \code{run_scenario()} executes it serially or in parallel.
 }
 \details{
-Each replicate receives its own L'Ecuyer-CMRG stream, assigned before any work is dispatched, so results are bit-identical for a given seed whether replicates run serially, on fork workers or on a PSOCK cluster. After the optional root draw the caller's RNG kind and seed are restored, including on error.
+Each replicate receives its own L'Ecuyer-CMRG stream, assigned before any work is dispatched, so results are bit-identical for a given seed whether replicates run serially, on fork workers or on a PSOCK cluster. After the optional root draw the caller's RNG is restored, including a cached Box--Muller normal and on error. Provenance records substreams 0 (demography), 1 (ensemble builder), 2 and 3 (initial markers in a replicate and builder respectively), 4 (offspring segregation) and 5 (surveys).
 
 Managed socket workers start with \code{--vanilla}. Both runners propagate the parent library paths and export statically referenced callback helpers and data. A supplied cluster can initialise resources resolved dynamically by the model.
 }

@@ -1,4 +1,4 @@
-# Public API (OpenPVA 2.1.0)
+# Public API (OpenPVA 2.2.0)
 
 The help pages under `man/` are the reference; this page is the map. Every
 entry is exported.
@@ -9,12 +9,13 @@ entry is exported.
 | Process contract | `pva_process()`, `pva_result()`, `pva_events()`, `validate_processes()`, `execute_processes()` |
 | Demography | `age_process()`, `survival_process()`, `staged_survival_process()`, `reproduction_process()`, `census_process()` |
 | Reproduction helpers | `litter_poisson()`, `litter_binomial()`, `litter_categorical()`, `offspring_sex_bernoulli()`, `mate_random()`, `mate_from_field()`, `mate_min_kinship()` |
-| Management and limits | `removal_process()`, `ceiling_process()`, `introduction_process()`, `pairing_process()` |
-| Environment | `environment_process()`, `env_ar1()`, `env_trend()`, `spatial_correlation()`, `catastrophe_process()`, `beta_shapes()`, `shift_logit()` |
+| Management and limits | `removal_process()`, `ceiling_process()`, `introduction_process()`, `assign_process()`, `mating_process()`, `pairing_process()` |
+| Survey and adaptive management | `survey_process()`, `survey_quota()` |
+| Environment | `environment_process()`, `env_ar1()`, `env_trend()`, `spatial_correlation()`, `catastrophe_process()`, `beta_shapes()`, `qbeta_norm()`, `shift_logit()` |
 | Density feedback | `ceiling_density_multiplier()`, `beverton_holt_multiplier()`, `ricker_multiplier()` |
 | Inbreeding and kinship | `summarise_pedigree()`, `kinship_matrix()`, `mean_kinship()`, `inbreeding_multiplier()`, `inbreeding_proxy_process()`, `sex_ratio_effective_size()` |
 | Neutral loci | `summarise_markers()`, `marker_founder_shares()`, `genetic_metrics()` |
-| Rates | `validate_age_sex_table()`, `age_sex_rate()` |
+| Rates and life tables | `validate_age_sex_table()`, `age_sex_rate()`, `life_table_metrics()` |
 | Space | `patch_counts()`, `dispersal_process()`, `markov_dispersal_process()` |
 | Scenarios | `scenario_spec()`, `run_scenario()` |
 | Summaries and ensembles | `summarise_pva()`, `summarise_trajectory()`, `summarise_accounting()`, `run_pva_ensemble()` |
@@ -42,14 +43,54 @@ The default retains census, events and accounting. Include `"state"` for final s
 ## Event vocabulary
 
 `death`, `removal`, `birth` and `introduction` are accounting events: their
-values must equal the state change. Built-in processes also emit
-`breeding_females`, `removal_shortfall`, `death_shortfall` (from a ceiling,
-always zero), `pairs_formed`, `unpaired_eligible`, `catastrophe` and
-`dispersal`. The latter counts movers. Each `patch_transition` row records an origin, destination and count, including stays among eligible individuals. Other event rows have missing patch IDs.
+values must equal the state change. Additional counts include `breeding_females`, `mated_females`,
+`pairs_formed`, `unpaired_eligible`, `catastrophe`, `assigned` and
+`dispersal` (actual moves). Count targets report unmet demand in
+`removal_shortfall`, `death_shortfall`, `assigned_shortfall` or
+`dispersal_shortfall`. Each `patch_transition` records its selected origin,
+destination and count, including stays. `survey_visit` and `survey_detection`
+record a visit and the number detected. A missed visit emits `survey_skip`.
 
 ## Composing a species model
 
-Use `mate_random()` for fresh two-sex mating or `mate_from_field()` for a recorded sire. Mating can precede a mortality process in the same interval. Use `mate_from_field(stale = "unpaired")` to treat a sire lost in a previous interval as absent for breeding. With `mate = NULL`, fecundity is female-dominant. A one-sex rate table requires `missing_sex = "zero"` to assign zero when the omitted sex is present. Environment variables evaluate in their listed order, so a shared weather draw can affect several rates.
+Use `mate_random()` for fresh two-sex mating or `mate_from_field()` for a recorded sire. Mating can precede a mortality process in the same interval. Use `mate_from_field(stale = "unpaired")` to treat an absent, unretained sire as unavailable for breeding. With `mate = NULL`, fecundity is female-dominant. A one-sex rate table requires `missing_sex = "zero"` to assign zero when the omitted sex is present. Environment variables evaluate in their listed order, so a shared weather draw can affect several rates.
+
+For seasonal or patch-local weighted polygyny, use `mating_process()` before
+mortality. Set `pva_state(mate_field = "mate_id")` to retain a departed sire
+across intervals until the last living female releases his ID. Use
+`clear = FALSE` for staggered mating when other pregnant females must keep
+their recorded sire. In
+`newborn_fields`, index the supplied `pop` with `mothers` and `fathers` to
+read parental attributes. The appended records for departed sires carry
+`alive = FALSE`. Sex ratios and
+categorical litters can depend on the current mother's age or annual environment.
+
+`assign_process()` records a treatment expiry or other typed individual field.
+Its `event` argument names the count of treated animals.
+Its count, removal and translocation targets and a ceiling can use susceptibility
+weights. At each draw, selection is proportional to remaining positive weights.
+Final inclusion probabilities generally differ from strict PPS. Assignment and
+destination callbacks receive the weighted draw order even when all positive-weight
+animals are selected. A selected
+animal whose destination is its current patch contributes to the movement
+shortfall.
+
+`survey_process()` writes a timestamped count and the detected IDs in a named
+global. A skipped visit clears the IDs and writes a missing count.
+`survey_quota(rule, field, on_skip)` applies the rule to a current visit.
+Its default `on_skip = "error"` requires an explicit policy to act on skipped
+visits. Surveys draw from
+replicate substream 5. Enabling observation alone preserves ecological and
+genetic histories.
+
+`qbeta_norm()` maps a standard normal environmental deviate to a beta rate
+with specified mean and SD. `life_table_metrics()` returns the Leslie matrix,
+growth factor and log growth, cohort reproduction, stable age distribution
+and reproductive values at either breeding census. Use `plus_group = FALSE`
+for a finite terminal age. The drift proxy takes `generation_time`, the
+stable-population mean maternal age. `cohort_generation_time` averages maternal
+ages within a newborn cohort. `summarise_pva()` appends `ema` and `ema_mcse` over the selected census
+schedule and metric.
 
 Use `pva_state(pedigree = TRUE)` for exact kinship. Inspect `pedigree_F` for individual fitness costs. `kinship_matrix(state, ids, against = ids)` returns coancestries in the requested row and column order. A supplied matrix specifies related or inbred initial animals. The scalar effective-size approximation requires generation time in model intervals and explicit migration when introductions occur.
 

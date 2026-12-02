@@ -36,7 +36,7 @@ sex_ratio_effective_size(n_females, n_males)
 \item{inbreeding}{Inbreeding coefficients in [0, 1].}
 \item{lethal_equivalents}{Slope \code{B} of the log-linear cost \code{exp(-B * F)}.}
 \item{effective_size}{Function of \code{(pop, state, context, params)} returning the interval's effective population size.}
-\item{generation_time}{Generation time in model intervals. Required for the effective-size approximation.}
+\item{generation_time}{Stable-population mean maternal age in model intervals for the effective-size approximation, as returned by \code{\link{life_table_metrics}()}.}
 \item{migration}{Optional function of \code{(pop, state, context, params)} returning the fraction of the gene pool replaced by unrelated immigrants this interval.}
 \item{name}{Process name used in events, accounting and error messages.}
 \item{global}{Name of the numeric global holding the aggregate inbreeding coefficient.}

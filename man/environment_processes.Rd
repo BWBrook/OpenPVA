@@ -7,6 +7,7 @@
 \alias{spatial_correlation}
 \alias{catastrophe_process}
 \alias{beta_shapes}
+\alias{qbeta_norm}
 \alias{shift_logit}
 \title{Environmental variation and catastrophes}
 \usage{
@@ -35,6 +36,8 @@ catastrophe_process(
 
 beta_shapes(mean, sd)
 
+qbeta_norm(z, mean, sd)
+
 shift_logit(probability, deviation)
 }
 \arguments{
@@ -42,7 +45,7 @@ shift_logit(probability, deviation)
 \item{name}{Process name used in events, accounting and error messages.}
 \item{requires}{Additional state paths (\code{population.<field>} or \code{globals.<name>}) read by the supplied functions; checked before a run starts.}
 \item{params}{Named list of modeller parameters, passed unchanged to every supplied function as \code{params}.}
-\item{sd}{For \code{beta_shapes()}: standard deviation of the beta distribution. For \code{env_ar1()}: the stationary standard deviation of each component (one value, or one per component).}
+\item{sd}{For \code{beta_shapes()} and \code{qbeta_norm()}, positive beta standard deviation with variance below mean times one minus mean. Values within eight machine epsilons of that limit, relative to the limit, are rejected. For \code{env_ar1()}: the stationary standard deviation of each component (one value, or one per component).}
 \item{phi}{Lag-one autocorrelation of the anomaly, strictly between -1 and 1.}
 \item{cor}{Optional correlation matrix among the components (patches, vital rates or both). It may be singular: perfect synchrony is allowed. \code{NULL} gives independent components.}
 \item{names}{Optional component order for the returned vector. The default uses matrix dimnames, then names on \code{sd}. Named inputs must match the component names.}
@@ -56,11 +59,12 @@ shift_logit(probability, deviation)
 \item{mortality}{Optional direct mortality applied when a catastrophe occurs: one probability, or a function of \code{(pop, state, context, params)}.}
 \item{eligible}{Optional function of \code{(pop, state, context, params)} returning one logical value per living individual. \code{NULL} means every living individual.}
 \item{global}{Name of the logical global that records whether the catastrophe occurred this interval.}
-\item{mean}{Mean of the beta distribution, in (0, 1).}
+\item{mean}{Mean of the beta distribution in (0, 1).}
+\item{z}{Standard normal deviates for \code{qbeta_norm()}. Arguments may be scalar or have a common vector length.}
 \item{deviation}{Deviation added on the logit scale. Structural probabilities zero and one remain fixed even under infinite shifts.}
 }
 \description{
-\code{environment_process()} draws the interval's shared environmental conditions into globals, where rate functions read them. \code{catastrophe_process()} draws a Bernoulli catastrophe flag and can apply direct mortality. \code{beta_shapes()} converts a mean and standard deviation to beta shape parameters, and \code{shift_logit()} perturbs probabilities on the logit scale. \code{env_ar1()} and \code{env_trend()} build variables for \code{environment_process()}: a temporally autocorrelated, cross-correlated anomaly and a deterministic trend or regime shift.
+\code{environment_process()} draws the interval's shared environmental conditions into globals, where rate functions read them. \code{catastrophe_process()} draws a Bernoulli catastrophe flag and can apply direct mortality. \code{qbeta_norm()} maps a standard normal through its CDF and the beta quantile function, preserving a chosen beta mean and standard deviation. \code{beta_shapes()} converts moments to beta shape parameters, and \code{shift_logit()} perturbs probabilities on the logit scale. \code{env_ar1()} and \code{env_trend()} build variables for \code{environment_process()}: a temporally autocorrelated, cross-correlated anomaly and a deterministic trend or regime shift.
 }
 \details{
 \code{env_ar1()} generates \eqn{z_t = \phi z_{t-1} + \sqrt{1 - \phi^2}\,\sigma\,L\epsilon_t}, where \eqn{LL^\top} is \code{cor} and \eqn{\epsilon_t} is standard normal. The first value is drawn from the stationary distribution, so every interval has mean zero, standard deviation \code{sd} and correlation \code{cor}, and the covariance at lag \eqn{k} is \eqn{\phi^k} times the lag-zero covariance. Changing \code{phi} changes the temporal correlation while preserving the stationary standard deviations. Named standard deviations and lagged values follow the component labels. Named correlation matrices must have identical, unique row and column names. The lagged value is read from the variable's own global, so supplying that global in the initial state conditions the first interval on it. The generator draws a fixed number of normal deviates per interval and keeps no state of its own, which keeps replicates bit-identical across serial, fork and PSOCK execution.

@@ -80,6 +80,12 @@ pva_population <- function(
     .stop("additional population fields must be named")
   }
   recycle <- function(value, label) {
+    if (!is.null(names(value))) {
+      value <- unname(value)
+    }
+    if (!is.atomic(value) || is.null(value) || !is.null(attributes(value))) {
+      .stop("population field ", label, " must be a plain atomic vector without attributes")
+    }
     if (length(value) == 1L) {
       return(rep(value, n))
     }
@@ -142,8 +148,8 @@ pva_population <- function(
   n <- length(population$id)
   for (field in fields) {
     column <- population[[field]]
-    if (!is.atomic(column) || is.null(column) || !is.null(dim(column))) {
-      .stop("population field ", field, " must be an atomic vector")
+    if (!is.atomic(column) || is.null(column) || !is.null(attributes(column))) {
+      .stop("population field ", field, " must be a plain atomic vector without attributes")
     }
     if (length(column) != n) {
       .stop("population field ", field, " has length ", length(column), ", expected ", n)
@@ -199,7 +205,8 @@ pva_state <- function(
     pedigree = FALSE,
     kinship = NULL,
     max_dense_kinship = 2000L,
-    n_loci = 0L) {
+    n_loci = 0L,
+    mate_field = NULL) {
   if (inherits(population, "pva_state")) {
     .stop("population is already a pva_state")
   }
@@ -217,6 +224,12 @@ pva_state <- function(
   }
   if (!all(population$alive)) {
     .stop("the initial population can contain living individuals only")
+  }
+  if (!is.null(mate_field)) {
+    refs <- .sire_references(population, mate_field)
+    if (!all(refs %in% population$id[population$sex == "M"])) {
+      .stop("initial female mate_field values must identify living initial males")
+    }
   }
   if (pedigree || n_loci > 0L) {
     sex <- population$sex
@@ -262,6 +275,9 @@ pva_state <- function(
       state$population$pedigree_F <- ancestry$F[match(population$id, ancestry$id)]
     }
   }
+  if (!is.null(mate_field)) {
+    state$sires <- list(field = mate_field, records = NULL)
+  }
   class(state) <- "pva_state"
   state
 }
@@ -289,24 +305,40 @@ pva_state <- function(
 }
 
 .validate_state <- function(state, at_entry = FALSE) {
-  if (!inherits(state, "pva_state") ||
-      !identical(names(state), .state_fields)) {
+  fields <- names(state)
+  optional <- fields[!fields %in% .state_fields]
+  if (!inherits(state, "pva_state") || anyDuplicated(fields) ||
+      !identical(fields, c(.state_fields, optional)) ||
+      any(!optional %in% c("sires", "survey_seed"))) {
     .stop("state must be created by pva_state()")
   }
   pedigree <- !is.null(state$kinship)
   .validate_population(state$population, pedigree = pedigree)
   n <- length(state$population$id)
   if (!is.integer(state$next_id) || length(state$next_id) != 1L ||
-      is.na(state$next_id) || (n && state$next_id <= max(state$population$id))) {
+      is.na(state$next_id) || state$next_id < 1L || (n && state$next_id <= max(state$population$id))) {
     .stop("state next_id must exceed every allocated id")
   }
   if (is.matrix(state$kinship)) {
     .validate_kinship(state$kinship, n)
   } else if (pedigree && !is.list(state$kinship)) {
     .stop("invalid pedigree store")
+  } else if (at_entry && !is.null(state$kinship$values)) {
+    store <- .dense_materialise(state$kinship)
+    slots <- store$ids[!is.na(store$ids)]
+    expected <- c(state$population$id, state$sires$records$id)
+    if (!is.integer(store$ids) || anyDuplicated(slots) || !setequal(slots, expected)) {
+      .stop("occupied dense kinship slots must equal living and retained sire IDs")
+    }
+    .validate_kinship(store$values, length(store$ids))
+  }
+  if ("sires" %in% optional) .validate_sires(state)
+  if ("survey_seed" %in% optional && !.valid_marker_seed(state$survey_seed)) {
+    .stop("invalid survey substream")
   }
   if (!is.null(state$markers)) {
-    .validate_markers(state$markers, state$population, state$next_id, at_entry)
+    .validate_markers(state$markers, state$population, state$next_id, at_entry,
+                      state$sires$records$id)
   }
   state
 }
@@ -352,6 +384,12 @@ add_individuals <- function(
     .stop("the id allocator would overflow")
   }
   recycle <- function(value, label) {
+    if (!is.null(names(value))) {
+      value <- unname(value)
+    }
+    if (!is.atomic(value) || is.null(value) || !is.null(attributes(value))) {
+      .stop("new field ", label, " must be a plain atomic vector without attributes")
+    }
     if (length(value) == 1L) {
       return(rep(value, n))
     }

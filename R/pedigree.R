@@ -57,8 +57,68 @@
   store
 }
 
-# Known parents are living, or were lost earlier in the same interval.
-.check_parents <- function(pop, n_before, context, dead_females) {
+.sire_references <- function(pop, field, next_id = Inf) {
+  if (!.is_name(field) || field %in% .reserved_fields || !is.numeric(pop[[field]])) {
+    .stop("mate_field must name a numeric model field containing sire IDs")
+  }
+  ids <- pop[[field]][pop$sex == "F"]
+  if (any(is.nan(ids)) || any(ids < 1 | ids > .Machine$integer.max |
+                              ids != floor(ids), na.rm = TRUE)) {
+    .stop("mate_field must contain positive integer IDs or NA")
+  }
+  if (any(ids >= next_id, na.rm = TRUE)) .stop("mate_field contains an unallocated sire ID")
+  unique(ids[!is.na(ids)])
+}
+
+.validate_sires <- function(state) {
+  sires <- state$sires
+  if (!identical(names(sires), c("field", "records"))) .stop("invalid retained sire store")
+  pop <- state$population
+  refs <- .sire_references(pop, sires$field, state$next_id)
+  records <- sires$records
+  if (is.null(records)) return(invisible(TRUE))
+  if (!is.list(records) ||
+      !identical(names(records), names(pop)) ||
+      !identical(vapply(records, typeof, ""), vapply(pop, typeof, "")) ||
+      any(vapply(records, function(column) !is.null(attributes(column)), logical(1)))) {
+    .stop("invalid retained sire records")
+  }
+  .validate_population(records, pedigree = !is.null(state$kinship))
+  if (any(records$sex != "M" | records$alive | records$id >= state$next_id) ||
+      any(records$id %in% pop$id) || !all(records$id %in% refs)) {
+    .stop("invalid retained sire records")
+  }
+  if (!is.null(state$kinship)) {
+    store <- state$kinship
+    slots <- if (is.list(store)) {
+      if (is.null(store$values)) store$id else store$ids
+    }
+    if (!all(records$id %in% slots)) {
+      .stop("retained sire is missing from the pedigree store")
+    }
+  }
+  invisible(TRUE)
+}
+
+# Loss snapshots use the population at exit (including changes in that process).
+# Materialise only sires needed for a litter or referenced at the boundary.
+.sire_records <- function(wanted, retained, losses) {
+  pieces <- list()
+  if (length(retained$id)) {
+    rows <- which(retained$id %in% wanted)
+    if (length(rows)) pieces[[1L]] <- lapply(retained, `[`, rows)
+  }
+  for (loss in losses) {
+    rows <- which(loss$id %in% wanted)
+    if (length(rows)) pieces[[length(pieces) + 1L]] <- lapply(loss, `[`, rows)
+  }
+  if (!length(pieces)) return(NULL)
+  records <- Reduce(function(x, y) Map(c, x, y), pieces)
+  if (is.unsorted(records$id)) records <- lapply(records, `[`, order(records$id))
+  records
+}
+
+.check_parents <- function(pop, n_before, context, dead_females, retained) {
   new <- seq.int(n_before + 1L, length(pop$id))
   m <- pop$mother_id[new]
   f <- pop$father_id[new]
@@ -66,7 +126,7 @@
   females <- pop$sex[existing] == "F"
   ids <- pop$id[existing]
   if (any(!is.na(m) & !m %in% c(ids[females], dead_females)) ||
-      any(!is.na(f) & !f %in% c(ids[!females], context$departed_males))) {
+      any(!is.na(f) & !f %in% c(ids[!females], context$departed_males, retained))) {
     .stop("process '", context$process_name,
           "' supplied an unknown parent ID, non-female mother or non-male father in this interval")
   }
@@ -126,7 +186,8 @@
 }
 
 .close_kinship <- function(state) {
-  if (is.list(state$kinship) && !is.null(state$kinship$values)) {
+  if (is.list(state$kinship) && !is.null(state$kinship$values) &&
+      !length(state$sires$records$id)) {
     state$kinship <- kinship_matrix(state)
   }
   state

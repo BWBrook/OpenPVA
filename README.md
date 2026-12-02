@@ -1,6 +1,6 @@
 # OpenPVA
 
-OpenPVA 2.1.1 is a modular, individual-based engine for population viability
+OpenPVA 2.2.0 is a modular, individual-based engine for population viability
 analysis in R. A model specifies a population, the order of biological processes
 within each interval, and the census that defines the risk endpoint. Processes
 declare the fields they read, write and create. The engine assigns individual
@@ -18,7 +18,7 @@ recommended R packages and supports R 4.1.0 and later.
   declared writes, field types, engine-owned fields, and accounting reconciled
   separately for existing and newly created individuals, by cohort.
 - Exact pedigree inbreeding from recorded parentage, including a known sire
-  lost after mating. Above the dense slot limit the engine traces ancestors of
+  lost after mating. A declared mate field can retain a sire across seasons. Above the dense slot limit the engine traces ancestors of
   the breeders, retaining any specified starting kinships.
 - One preassigned L'Ecuyer-CMRG stream per replicate: results are bit-identical
   on one core, on fork workers and on a PSOCK cluster.
@@ -28,7 +28,9 @@ recommended R packages and supports R 4.1.0 and later.
   `removal_process()`, `ceiling_process()`, `introduction_process()`,
   `environment_process()`, `catastrophe_process()`,
   `inbreeding_proxy_process()`, dispersal among patches, and `census_process()`.
-- Helpers: age-by-sex rate tables, Beverton–Holt, Ricker and ceiling density
+- Imperfect surveys on a separate random stream, with observation-based quotas
+  for removals, releases and treatment.
+- Helpers: analytical life tables, age-by-sex rate tables, Beverton–Holt, Ricker and ceiling density
   multipliers, lethal-equivalent inbreeding depression.
 - Choose mates by pair kinship or give scarce territories to breeders with
   low mean kinship to the living population. Both mating rules accept

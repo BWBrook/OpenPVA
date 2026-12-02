@@ -1,6 +1,6 @@
 Package: OpenPVA
 Title: Composable Individual-Based Population Viability Analysis
-Version: 2.1.1
+Version: 2.2.0
 Authors@R: 
     person("Barry W.", "Brook", email = "barry.brook@utas.edu.au",
            role = c("aut", "cre", "cph"))
@@ -12,7 +12,8 @@ Description: An execution engine for individual-based population viability
     inbreeding coefficients and provenance. Reusable processes cover
     survival, reproduction with several litter-size distributions, pairing
     and territory limits, kinship-aware mate choice, removals,
-    introductions, temporally and spatially correlated environmental
+    introductions, imperfect surveys and observation-based management,
+    temporally and spatially correlated environmental
     variation, catastrophes, density feedback and inbreeding depression.
     Optional neutral loci are dropped through the simulated pedigree to
     report heterozygosity, allelic retention and founder representation.

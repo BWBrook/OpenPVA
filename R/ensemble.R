@@ -107,6 +107,7 @@ summarise_pva <- function(
   horizon <- census$years[[length(census$years)]]
   below <- values < threshold
   final <- values[, ncol(values)]
+  minima <- apply(values, 1L, min)
   ever <- rowSums(below) > 0
   first <- ifelse(ever, census$years[max.col(below, ties.method = "first")], NA_integer_)
   restricted <- ifelse(ever, first, horizon)
@@ -134,7 +135,9 @@ summarise_pva <- function(
       final_q25 = quantiles[[2L]],
       final_median = quantiles[[3L]],
       final_q75 = quantiles[[4L]],
-      final_q95 = quantiles[[5L]]
+      final_q95 = quantiles[[5L]],
+      ema = mean(minima),
+      ema_mcse = mcse(minima)
     )
   ), stringsAsFactors = FALSE)
 }
@@ -298,18 +301,20 @@ run_pva_ensemble <- function(
   seed <- .as_count(seed, "seed")
   version <- as.character(utils::packageVersion("OpenPVA"))
   .with_rng_restored({
-    RNGkind("L'Ecuyer-CMRG", "Inversion", "Rejection")
-    set.seed(seed)
+    .set_pva_seed(seed)
+    rng_kind <- RNGkind()
+    rng_header <- .GlobalEnv$.Random.seed[1L]
     block_seeds <- sample.int(.Machine$integer.max, max(block))
     member_seeds <- block_seeds[block]
     revision <- if (!is.null(cache_dir)) {
       list(validation = validation, package_version = version, r_version = R.version.string,
+           rng_kind = rng_kind,
            callbacks = .callback_bindings(list(build, summarise), fingerprint = TRUE),
            cache_key = cache_key)
     }
     payload <- list(
       design = design, build = build, summarise = summarise, n_runs = n_runs,
-      seeds = member_seeds, validation = validation, cache_dir = cache_dir,
+      seeds = member_seeds, rng_header = rng_header, validation = validation, cache_dir = cache_dir,
       revision = revision
     )
     summaries <- .dispatch(
@@ -331,6 +336,7 @@ run_pva_ensemble <- function(
   class(out) <- c("pva_ensemble", "data.frame")
   attr(out, "provenance") <- list(
     root_seed = seed,
+    rng_kind = rng_kind,
     n_runs = n_runs,
     design = names(design),
     seed_by = seed_by,
@@ -357,7 +363,7 @@ run_pva_ensemble <- function(
     }
   }
   summary <- .with_rng_restored({
-    set.seed(seed, kind = "L'Ecuyer-CMRG", normal.kind = "Inversion", sample.kind = "Rejection")
+    .set_pva_seed(seed, payload$rng_header)
     assign(".Random.seed", parallel::nextRNGSubStream(.GlobalEnv$.Random.seed), envir = .GlobalEnv)
     components <- payload$build(as.list(row))
     if (!is.list(components) ||

@@ -13,7 +13,8 @@ pva_state(
   pedigree = FALSE,
   kinship = NULL,
   max_dense_kinship = 2000L,
-  n_loci = 0L
+  n_loci = 0L,
+  mate_field = NULL
 )
 
 add_individuals(
@@ -37,6 +38,7 @@ add_individuals(
 \item{kinship}{Optional matrix of starting coancestries in population order. It takes precedence over recorded initial parentage.}
 \item{max_dense_kinship}{Maximum number of dense pedigree slots per replicate (default 2000). Once the required slots exceed this limit, the engine uses exact sparse ancestor tracing for the rest of that replicate, even if the population later falls below the limit.}
 \item{n_loci}{Number of unlinked neutral loci to drop through the pedigree. The default \code{0} stores no genotypes and draws no random numbers. See \code{\link{summarise_markers}}.}
+\item{mate_field}{Optional numeric field in which females record sire IDs. In the initial population each recorded sire must be a living male. Later references must be allocated IDs. A departed sire's genetic material and attributes are retained until his last living mate releases the reference.}
 \item{state}{A \code{pva_state}.}
 }
 \description{
@@ -45,10 +47,10 @@ The population is columnar: a named list of equal-length vectors with one elemen
 \details{
 Core fields are \code{id}, \code{sex}, \code{age}, \code{alive}, \code{mother_id}, \code{father_id}, \code{origin} and \code{entry_time}. The engine owns \code{id}, \code{origin} (\code{"initial"}, \code{"birth"} or \code{"introduction"}), \code{entry_time} (the interval of entry, \code{-1} for the initial population) and \code{pedigree_F}; processes cannot write them. A process records mortality by setting \code{alive} to \code{FALSE}. After each process the engine moves those records out of the living table into the optional ledger, so every process starts with living individuals only.
 
-When pedigree or markers are enabled, an initial mother must be female and an initial father male whenever their IDs are present. Without a supplied matrix, initial parent IDs must resolve inside the initial population in an acyclic pedigree. Each unknown parent is an unrelated, non-inbred contribution. A newborn's inbreeding coefficient is its parents' kinship. Known parents can be living or can have died earlier in the same interval. Use \code{\link{kinship_matrix}} for living pairs in either storage mode.
+When pedigree or markers are enabled, an initial mother must be female and an initial father male whenever their IDs are present. Without a supplied matrix, initial parent IDs must resolve inside the initial population in an acyclic pedigree. Each unknown parent is an unrelated, non-inbred contribution. A newborn's inbreeding coefficient is its parents' kinship. A known parent may die earlier in the interval. With \code{mate_field}, a recorded sire can father offspring in later intervals. The traced pedigree preserves historical ancestry after a mate reference expires. Use \code{\link{kinship_matrix}} for living pairs in either storage mode.
 }
 \value{
-\code{pva_population()} returns the columnar population. \code{pva_state()} returns a \code{pva_state} with elements \code{population}, \code{globals}, \code{next_id}, \code{kinship}, \code{max_dense_kinship} and \code{markers}. \code{add_individuals()} returns the state with the new records appended and \code{next_id} advanced.
+\code{pva_population()} returns the columnar population. \code{pva_state()} returns a \code{pva_state} with elements \code{population}, \code{globals}, \code{next_id}, \code{kinship}, \code{max_dense_kinship} and \code{markers}. With sire retention, \code{sires$records} holds referenced departed males at the interval boundary. Surveys add a private \code{survey_seed}. \code{add_individuals()} returns the state with the new records appended and \code{next_id} advanced.
 }
 \examples{
 population <- pva_population(sex = c("F", "F", "M"), age = c(3, 1, 4), patch_id = 1L)
