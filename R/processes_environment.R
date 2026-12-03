@@ -327,11 +327,15 @@ qbeta_norm <- function(z, mean, sd) {
 }
 
 shift_logit <- function(probability, deviation) {
+  if (is.logical(probability) && !length(probability)) {
+    probability <- numeric(0)
+  }
   if (!is.numeric(probability) || anyNA(probability) ||
       any(probability < 0 | probability > 1)) {
     .stop("probability must be non-missing values in [0, 1]")
   }
   if (!is.numeric(deviation) || anyNA(deviation)) .stop("deviation must be non-missing numeric")
+  if (!length(probability)) return(numeric(0))
   result <- stats::plogis(stats::qlogis(probability) + deviation)
   p <- rep_len(probability, length(result))
   result[p == 0 | p == 1] <- p[p == 0 | p == 1]

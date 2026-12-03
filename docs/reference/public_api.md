@@ -1,4 +1,4 @@
-# Public API (OpenPVA 2.2.0)
+# Public API (OpenPVA 2.3.0)
 
 The help pages under `man/` are the reference; this page is the map. Every
 entry is exported.
@@ -19,7 +19,8 @@ entry is exported.
 | Space | `patch_counts()`, `dispersal_process()`, `markov_dispersal_process()` |
 | Scenarios | `scenario_spec()`, `run_scenario()` |
 | Summaries and ensembles | `summarise_pva()`, `summarise_trajectory()`, `summarise_accounting()`, `run_pva_ensemble()` |
-| Plots (S3 methods) | `plot()` for a `pva_run` and for a `pva_ensemble` |
+| Lifecycle inspection | `describe_lifecycle()`, `format_lifecycle()` (`text`, `mermaid`, `dot`) |
+| Plots and printing (S3 methods) | `plot()` for `pva_run`, `pva_ensemble`, `pva_scenario` and `pva_lifecycle`; `print()` methods; `[` for `pva_ensemble` |
 
 ## Outputs of `run_scenario()`
 

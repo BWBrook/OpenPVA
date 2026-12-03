@@ -1,0 +1,362 @@
+/* OpenPVA documentation site theme — self-contained, zero external CSS dependency */
+:root {
+  --openpva-ink: #102c37;
+  --openpva-ink-soft: #2e4852;
+  --openpva-teal: #1b6b78;
+  --openpva-teal-dark: #114b56;
+  --openpva-gold: #d49234;
+  --openpva-bg: #ffffff;
+  --openpva-bg-soft: #f4f8f9;
+  --openpva-border: #d8e3e7;
+  --openpva-code-bg: #f6f9fa;
+  --openpva-font: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --openpva-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--openpva-bg);
+  color: #1f2d33;
+  font-family: var(--openpva-font);
+  font-size: 16px;
+  line-height: 1.62;
+  max-width: none !important;
+}
+
+/* Top navigation bar */
+nav.site-nav {
+  background: var(--openpva-ink);
+  border-bottom: 3px solid var(--openpva-gold);
+  padding: 0;
+  margin: 0;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+nav.site-nav p {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0.72rem 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+nav.site-nav a {
+  color: #e9f3f5 !important;
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 0.96rem;
+  letter-spacing: 0.01em;
+}
+
+nav.site-nav a:hover,
+nav.site-nav a.active {
+  color: #f4c26b !important;
+}
+
+nav.site-nav a.right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+nav.site-nav img.no-invert {
+  width: 20px;
+  height: 20px;
+  filter: invert(1) brightness(1.1);
+}
+
+/* Page header */
+header.frontmatter {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 0.85rem 1.5rem;
+  border-bottom: 1px solid var(--openpva-border);
+}
+
+header.frontmatter h1 {
+  margin: 0;
+  font-size: 2.05rem;
+  line-height: 1.2;
+  color: var(--openpva-ink);
+  letter-spacing: -0.02em;
+}
+
+header.frontmatter .subtitle,
+header.frontmatter h2.subtitle,
+header.frontmatter h2 {
+  margin: 0.35rem 0 0 0;
+  font-size: 1.08rem;
+  font-weight: 400;
+  color: var(--openpva-ink-soft);
+  border-bottom: none !important;
+  padding-bottom: 0;
+}
+
+main, article, p, li, dd, dt, td, th {
+  font-family: var(--openpva-font);
+}
+
+/* Main container */
+main {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem 3rem 1.5rem;
+}
+
+article {
+  max-width: none;
+}
+
+/* Responsive 2-column home grid */
+.openpva-home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 265px;
+  gap: 2.25rem;
+  align-items: start;
+}
+
+.openpva-sidebar {
+  background: var(--openpva-bg-soft);
+  border: 1px solid var(--openpva-border);
+  border-radius: 10px;
+  padding: 1.25rem;
+  position: sticky;
+  top: 4.4rem;
+}
+
+.openpva-logo {
+  text-align: center;
+  margin: 0 0 0.85rem 0;
+}
+
+.openpva-logo img {
+  max-width: 185px;
+  width: 100%;
+  height: auto;
+  display: inline-block;
+}
+
+.openpva-pills {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.openpva-pills .pill {
+  background: var(--openpva-ink);
+  color: #f2f7f8;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+}
+
+.openpva-meta {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.openpva-meta dt {
+  font-weight: 600;
+  color: var(--openpva-ink);
+  margin-top: 0.75rem;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.openpva-meta dt:first-child {
+  margin-top: 0;
+}
+
+.openpva-meta dd {
+  margin: 0.15rem 0 0 0;
+  color: var(--openpva-ink-soft);
+  line-height: 1.48;
+}
+
+/* Typography & links */
+h2 {
+  color: var(--openpva-ink);
+  font-size: 1.42rem;
+  margin: 2rem 0 0.7rem 0;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--openpva-border);
+  text-align: left !important;
+}
+
+h3 {
+  color: var(--openpva-ink);
+  font-size: 1.12rem;
+  margin: 1.45rem 0 0.4rem 0;
+}
+
+a {
+  color: var(--openpva-teal);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--openpva-teal-dark);
+  text-decoration: underline;
+}
+
+blockquote {
+  margin: 0 0 1.25rem 0;
+  border-left: 4px solid var(--openpva-gold);
+  background: var(--openpva-bg-soft);
+  padding: 0.8rem 1.1rem;
+  border-radius: 0 8px 8px 0;
+  color: var(--openpva-ink);
+}
+
+blockquote p {
+  margin: 0;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Code & pre */
+code {
+  font-family: var(--openpva-mono);
+  font-size: 0.88em;
+  background: var(--openpva-code-bg);
+  padding: 0.12em 0.35em;
+  border-radius: 4px;
+  color: #143b46;
+}
+
+pre {
+  background: var(--openpva-code-bg);
+  border: 1px solid var(--openpva-border);
+  border-radius: 8px;
+  padding: 0.9rem 1.05rem;
+  overflow-x: auto;
+  line-height: 1.45;
+}
+
+pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.86rem;
+}
+
+/* Tables */
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1rem 0 1.25rem 0;
+  font-size: 0.94rem;
+}
+
+th, td {
+  border: 1px solid var(--openpva-border);
+  padding: 0.55rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--openpva-bg-soft);
+  color: var(--openpva-ink);
+  font-weight: 600;
+}
+
+/* Manual index card */
+.callout-tip {
+  background: var(--openpva-bg-soft);
+  border: 1px solid var(--openpva-border);
+  border-top: 4px solid var(--openpva-teal);
+  border-radius: 10px;
+  padding: 1.2rem 1.5rem 1.4rem 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.callout-tip h3 {
+  margin: 1.2rem 0 0.25rem 0;
+  color: var(--openpva-ink);
+  font-size: 1.05rem;
+  border-bottom: 1px dashed var(--openpva-border);
+  padding-bottom: 0.2rem;
+}
+
+.callout-tip h3:first-child {
+  margin-top: 0;
+}
+
+.callout-tip p {
+  margin: 0.3rem 0 0.55rem 0;
+  color: var(--openpva-ink-soft);
+  font-size: 0.92rem;
+}
+
+.callout-tip a code {
+  display: inline-block;
+  margin: 0.16rem 0.25rem 0.16rem 0;
+  background: #ffffff;
+  border: 1px solid #c4d7dd;
+  color: var(--openpva-teal-dark);
+  padding: 0.18rem 0.5rem;
+  border-radius: 6px;
+  font-size: 0.84rem;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.callout-tip a:hover {
+  text-decoration: none;
+}
+
+.callout-tip a:hover code {
+  background: var(--openpva-ink);
+  border-color: var(--openpva-ink);
+  color: #ffffff;
+}
+
+/* Footer */
+footer {
+  border-top: 1px solid var(--openpva-border);
+  background: var(--openpva-bg-soft);
+  color: var(--openpva-ink-soft);
+  font-size: 0.88rem;
+  margin-top: 2rem;
+}
+
+footer .flex-col {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 1.1rem 1.5rem;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+footer p {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .openpva-home-grid {
+    grid-template-columns: 1fr;
+  }
+  .openpva-sidebar {
+    position: static;
+    order: -1;
+  }
+}

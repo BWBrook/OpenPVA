@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1154.7" width="1000" height="1154.7">
+  <defs>
+    <!-- Deep ocean-slate vertical depth gradient -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#173E4C"/>
+      <stop offset="55%" stop-color="#102C37"/>
+      <stop offset="100%" stop-color="#0B1F28"/>
+    </linearGradient>
+
+    <!-- Warm ochre-gold border gradient -->
+    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E6B254"/>
+      <stop offset="50%" stop-color="#D49234"/>
+      <stop offset="100%" stop-color="#B87624"/>
+    </linearGradient>
+
+    <!-- 90% trajectory band gradient -->
+    <linearGradient id="band90" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#48B2B5" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#5FD3C9" stop-opacity="0.30"/>
+    </linearGradient>
+
+    <!-- 50% trajectory band gradient -->
+    <linearGradient id="band50" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#53C6C2" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#7EE2D4" stop-opacity="0.48"/>
+    </linearGradient>
+
+    <!-- Clip strictly inside inner hexagon -->
+    <clipPath id="innerHex">
+      <polygon points="500,66 942.8,321.7 942.8,833 500,1088.7 57.2,833 57.2,321.7"/>
+    </clipPath>
+  </defs>
+
+  <!-- Outer hexagon fill + crisp ochre-gold border -->
+  <polygon points="500,32.35 972,304.85 972,849.85 500,1122.35 28,849.85 28,304.85"
+           fill="url(#bgGrad)" stroke="url(#borderGrad)" stroke-width="26" stroke-linejoin="round"/>
+
+  <!-- Delicate inner gold hairline -->
+  <polygon points="500,62 946.3,319.7 946.3,835 500,1092.7 53.7,835 53.7,319.7"
+           fill="none" stroke="#F0CC86" stroke-width="2.5" stroke-opacity="0.32" stroke-linejoin="round"/>
+
+  <!-- Clipped scientific artwork -->
+  <g clip-path="url(#innerHex)">
+    <!-- Subtle editorial gridlines -->
+    <g stroke="#8BCAD1" stroke-opacity="0.10" stroke-width="1.5">
+      <line x1="60" y1="300" x2="940" y2="300"/>
+      <line x1="60" y1="410" x2="940" y2="410"/>
+      <line x1="60" y1="520" x2="940" y2="520"/>
+      <line x1="60" y1="630" x2="940" y2="630"/>
+      <line x1="250" y1="150" x2="250" y2="730"/>
+      <line x1="420" y1="150" x2="420" y2="730"/>
+      <line x1="590" y1="150" x2="590" y2="730"/>
+      <line x1="760" y1="150" x2="760" y2="730"/>
+    </g>
+
+    <!-- Pedigree / individual-based branching network motif in upper sky -->
+    <g stroke="#9BE0D8" stroke-opacity="0.34" stroke-width="2.6" fill="none" stroke-linecap="round">
+      <!-- Generation 1 to 2 -->
+      <path d="M 355 215 C 390 215, 415 262, 455 268"/>
+      <path d="M 435 168 C 445 212, 450 242, 455 268"/>
+      <path d="M 435 168 C 490 175, 520 220, 560 232"/>
+      <path d="M 645 215 C 610 215, 592 228, 560 232"/>
+      <!-- Generation 2 to 3 -->
+      <path d="M 455 268 C 492 282, 505 316, 512 346"/>
+      <path d="M 560 232 C 542 276, 526 314, 512 346"/>
+      <path d="M 560 232 C 612 252, 636 286, 668 308"/>
+    </g>
+    <!-- Pedigree individual nodes (females warm amber, males teal-cream) -->
+    <g>
+      <circle cx="355" cy="215" r="8" fill="#E8A948" stroke="#102C37" stroke-width="2.5"/>
+      <circle cx="435" cy="168" r="8.5" fill="#7CE0D5" stroke="#102C37" stroke-width="2.5"/>
+      <circle cx="645" cy="215" r="8" fill="#E8A948" stroke="#102C37" stroke-width="2.5"/>
+      <circle cx="455" cy="268" r="9.5" fill="#F2D080" stroke="#102C37" stroke-width="2.5"/>
+      <circle cx="560" cy="232" r="9.5" fill="#7CE0D5" stroke="#102C37" stroke-width="2.5"/>
+      <circle cx="512" cy="346" r="10.5" fill="#FFF7E4" stroke="#102C37" stroke-width="2.5"/>
+      <circle cx="668" cy="308" r="8.5" fill="#E8A948" stroke="#102C37" stroke-width="2.5"/>
+    </g>
+
+    <!-- 90% stochastic trajectory envelope -->
+    <path d="M 55 568
+             C 185 552, 305 516, 445 458
+             C 590 398, 740 318, 945 256
+             L 945 588
+             C 750 598, 600 622, 445 636
+             C 305 648, 185 634, 55 612 Z"
+          fill="url(#band90)"/>
+
+    <!-- 50% inner interquartile envelope -->
+    <path d="M 55 578
+             C 185 566, 305 538, 445 492
+             C 590 444, 740 380, 945 332
+             L 945 496
+             C 750 518, 600 554, 445 580
+             C 305 604, 185 612, 55 600 Z"
+          fill="url(#band50)"/>
+
+    <!-- Three faint individual stochastic replicate paths -->
+    <path d="M 55 588 L 155 565 L 250 594 L 350 538 L 450 518 L 550 456 L 650 468 L 750 388 L 850 356 L 945 314"
+          fill="none" stroke="#B6F0E6" stroke-opacity="0.45" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M 55 588 L 155 612 L 250 572 L 350 618 L 450 596 L 550 626 L 650 576 L 750 544 L 850 562 L 945 516"
+          fill="none" stroke="#E89A78" stroke-opacity="0.45" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M 55 588 L 155 582 L 250 548 L 350 564 L 450 486 L 550 494 L 650 426 L 750 442 L 850 398 L 945 374"
+          fill="none" stroke="#D2F7F0" stroke-opacity="0.38" stroke-width="2.2" stroke-linejoin="round"/>
+
+    <!-- Dashed quasi-extinction risk threshold -->
+    <line x1="65" y1="628" x2="935" y2="628"
+          stroke="#E57A5C" stroke-width="4" stroke-dasharray="15 11" stroke-opacity="0.88" stroke-linecap="round"/>
+
+    <!-- Crisp luminous median trajectory -->
+    <path d="M 55 589
+             C 185 586, 305 568, 445 534
+             C 590 498, 740 448, 945 412"
+          fill="none" stroke="#FFF6DF" stroke-width="9.5" stroke-linecap="round"/>
+    <!-- Highlight points along median -->
+    <circle cx="445" cy="534" r="7.5" fill="#F2B94B" stroke="#102C37" stroke-width="2.5"/>
+    <circle cx="715" cy="458" r="7.5" fill="#F2B94B" stroke="#102C37" stroke-width="2.5"/>
+
+    <!-- Clean dark footer band behind wordmark for maximum contrast -->
+    <rect x="40" y="680" width="920" height="420" fill="#0B1F28" fill-opacity="0.72"/>
+    <line x1="210" y1="686" x2="790" y2="686" stroke="#D89A3C" stroke-width="2" stroke-opacity="0.45"/>
+  </g>
+
+  <!-- Crisp geometric wordmark -->
+  <text x="500" y="838" text-anchor="middle" font-family="IBM Plex Sans" font-size="146" letter-spacing="-2">
+    <tspan fill="#F4F9FA" font-weight="400">Open</tspan><tspan fill="#F0B44C" font-weight="700">PVA</tspan>
+  </text>
+
+  <!-- Subtle crisp bottom micro-tag -->
+  <text x="500" y="906" text-anchor="middle" font-family="IBM Plex Sans" font-size="30"
+        font-weight="500" letter-spacing="6" fill="#9AC6CC">INDIVIDUAL-BASED PVA IN R</text>
+</svg>

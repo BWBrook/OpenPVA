@@ -1,0 +1,27 @@
+---
+title: "Articles, examples & design"
+subtitle: "Vignettes, worked conservation case studies, and architecture documents"
+---
+
+```{r, include = FALSE}
+litedown::reactor(echo = FALSE)
+```
+
+## Package vignettes
+
+`{r} litedown::pkg_articles()`
+
+## Worked species examples
+
+Both worked models live under `inst/examples/`, use only the public OpenPVA API, and ship with runnable scripts:
+
+- **[Lord Howe Island woodhen (`inst/examples/woodhen/`)](https://github.com/BWBrook/OpenPVA/blob/main/inst/examples/woodhen/README.md)** — territorial island bird recovery with sex-specific survival, shared environmental variation, territorial pairing, captive releases, socket-cluster execution, and a structured parameter-evidence table.
+- **[Grizzly bear (`inst/examples/grizzly/`)](https://github.com/BWBrook/OpenPVA/blob/main/inst/examples/grizzly/README.md)** — seasonal lifecycle combining summer `mating_process()`, autumn harvest, engine-owned cross-interval sire retention, winter birth, and three-year maternal dependency.
+
+## Architecture, agent guide & heritage documents
+
+- **[Agent modelling guide (`docs/for-agents.md`)](https://github.com/BWBrook/OpenPVA/blob/main/docs/for-agents.md)** — exact signatures, verification protocol, and composition templates for AI agents and script authors.
+- **[Vision and scope](https://github.com/BWBrook/OpenPVA/blob/main/docs/vision_and_scope.md)** — North Star mission, scope boundaries, and product commitments.
+- **[Lifecycle-process contract](https://github.com/BWBrook/OpenPVA/blob/main/docs/design/lifecycle_process_contract.md)** — strict state, field-declaration, accounting, pedigree, marker, and RNG invariants.
+- **[Public API reference](https://github.com/BWBrook/OpenPVA/blob/main/docs/reference/public_api.md)** — curated overview of exported builders, helpers, and summaries.
+- **[GAPPS heritage](https://github.com/BWBrook/OpenPVA/blob/main/docs/gapps_heritage.md)** and **[GAPPS evidence review](https://github.com/BWBrook/OpenPVA/blob/main/docs/literature/gapps_evidence_review.md)** — primary-source comparison against GAPPS II 1.3 and the Brook et al. (2000) species scripts.

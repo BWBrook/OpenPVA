@@ -135,7 +135,9 @@ plot.pva_ensemble <- function(x, y = "p_ever_below", by = NULL, ...) {
   if (!.is_name(y) || !is.numeric(x[[y]])) {
     .stop("y must name one numeric summary column of the ensemble")
   }
-  if (is.null(by)) by <- attr(x, "provenance")$design
+  if (is.null(by)) {
+    by <- intersect(attr(x, "provenance")$design, names(x))
+  }
   if (!is.character(by) || !length(by) || !all(by %in% names(x))) {
     .stop("by must name one or more columns of the ensemble")
   }
@@ -156,6 +158,8 @@ plot.pva_ensemble <- function(x, y = "p_ever_below", by = NULL, ...) {
   )
   position <- seq_len(nrow(table))
   dots <- list(...)
+  ink <- rep_len(if (is.null(dots[["col"]])) "#1F4E79" else dots[["col"]], nrow(table))
+  dots[["col"]] <- NULL
   xaxt <- if (is.null(dots$xaxt)) graphics::par("xaxt") else dots$xaxt
   dots$xaxt <- "n"
   .plot_frame(
@@ -169,7 +173,7 @@ plot.pva_ensemble <- function(x, y = "p_ever_below", by = NULL, ...) {
     graphics::axis(1L, at = position, labels = label, xaxt = xaxt)
   }
   ok <- !is.na(lower) & !is.na(upper)
-  graphics::segments(position[ok], lower[ok], position[ok], upper[ok], col = "#1F4E79", lwd = 2)
-  graphics::points(position, estimate, pch = 21, bg = "white", col = "#1F4E79", cex = 1.3)
+  graphics::segments(position[ok], lower[ok], position[ok], upper[ok], col = ink[ok], lwd = 2)
+  graphics::points(position, estimate, pch = 21, bg = "white", col = ink, cex = 1.3)
   invisible(table)
 }
