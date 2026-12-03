@@ -112,6 +112,7 @@ If a custom process forgets its `removal` event or mutates an undeclared field, 
 
 ## Examples & documentation
 
+- **Online documentation site:** [bwbrook.github.io/OpenPVA](https://bwbrook.github.io/OpenPVA/) (grouped reference for all 62 exports, rendered vignettes & changelog)
 - **Visual workflow walkthrough:** `vignette("workflow", package = "OpenPVA")` (lifecycle diagrams, life-table checks, accounting, adaptive surveys, ensembles & genetics)
 - **GAPPS / Vortex / Leslie translation guide:** `vignette("rosetta", package = "OpenPVA")`
 - **Agent modelling guide:** [For AI agents & script authors](https://github.com/BWBrook/OpenPVA/blob/main/docs/for-agents.md)

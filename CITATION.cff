@@ -1,13 +1,13 @@
 cff-version: 1.2.0
 message: "If you use OpenPVA, please cite it as below."
 title: "OpenPVA: Composable Individual-Based Population Viability Analysis"
-version: 2.2.0
-date-released: 2026-12-02
-doi: "10.5281/zenodo.24735141"
+version: 2.3.0
+date-released: 2026-12-03
+doi: "10.5281/zenodo.24765302"
 identifiers:
   - type: doi
-    value: "10.5281/zenodo.24735141"
-    description: "Version 2.2.0 Zenodo archive"
+    value: "10.5281/zenodo.24765302"
+    description: "Version 2.3.0 Zenodo archive"
   - type: doi
     value: "10.5281/zenodo.24521838"
     description: "Concept DOI for all versions of OpenPVA"
@@ -18,7 +18,7 @@ authors:
     affiliation: University of Tasmania
 license: MIT
 repository-code: "https://github.com/BWBrook/OpenPVA"
-url: "https://github.com/BWBrook/OpenPVA"
+url: "https://bwbrook.github.io/OpenPVA/"
 keywords:
   - population viability analysis
   - individual-based model
