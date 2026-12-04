@@ -166,13 +166,15 @@ validate_age_sex_table <- function(table, value, by = NULL) {
       occupied <- rbind(occupied, added)
     }
     if (length(newborn_fields)) {
-      strata <- if (length(spec$by)) unique(occupied[spec$by]) else data.frame(row.names = 1L)
-      if (!nrow(strata)) strata <- unique(table[spec$by])
+      strata <- if (length(spec$by)) unique(occupied[spec$by, drop = FALSE]) else data.frame(row.names = 1L)
+      if (!nrow(strata) && length(spec$by)) strata <- unique(table[spec$by, drop = FALSE])
       for (defaults in newborn_fields) {
         newborn <- strata
-        fixed <- intersect(spec$by, names(defaults))
-        newborn[fixed] <- defaults[fixed]
-        newborn <- unique(newborn)
+        if (length(spec$by)) {
+          fixed <- intersect(spec$by, names(defaults))
+          if (length(fixed)) newborn[fixed] <- defaults[fixed]
+          newborn <- unique(newborn)
+        }
         newborn$age <- rep(0L, nrow(newborn))
         for (sex in c("F", "M")) {
           newborn$sex <- rep(sex, nrow(newborn))
