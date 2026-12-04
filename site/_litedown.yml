@@ -2,6 +2,9 @@ site:
   rebuild: "always"
   exclude: ["code.Rmd", "playground"]
   manual:
+    Model Authoring & Audit:
+      desc: Separated parameter, vital-rate and cohort inputs, ordered lifecycle steps written as formulas, compilation to standard scenarios, and parameter-provenance audits.
+      contents: [pva_model, lifecycle_steps, model_audit]
     State & Process Contract:
       desc: Living-state constructors, individual allocation, and the ordered process execution contract.
       contents: [pva_state, pva_process]
@@ -18,7 +21,7 @@ site:
       desc: Exact conditional pedigree kinship, inbreeding depression, and non-perturbing neutral-locus gene drop.
       contents: [inbreeding, markers]
     Execution, Ensembles & Summaries:
-      desc: Replicated scenario execution, designed multi-factor ensembles, viability risk, EMA, and cohort accounting.
+      desc: Replicated scenarios, paired and structural ensembles, resumable member summaries, viability risk, EMA, and cohort accounting.
       contents: [scenario, run_pva_ensemble, summaries]
     Visualisation & Printing:
       desc: Base-graphics trajectory, risk, accounting, ensemble and lifecycle flow diagrams, Mermaid/DOT export, plus print and subset methods.

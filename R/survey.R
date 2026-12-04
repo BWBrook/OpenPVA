@@ -62,11 +62,15 @@ survey_process <- function(detection, eligible = NULL, when = TRUE, field = "sur
     params = list(detection = detection, eligible = eligible, when = .when_function(when),
                   field = field, user = params),
     requires = requires, writes = paste0("globals.", field),
-    description = "Count independent individual detections on scheduled visits."
+    description = "Count independent individual detections on scheduled visits.",
+    role = .default_role("survey")
   )
 }
 
 survey_quota <- function(rule, field = "survey", on_skip = "error") {
+  if (.any_authored(rule, field, on_skip)) {
+    return(.deferred("survey_quota", list(rule = rule, field = field, on_skip = on_skip)))
+  }
   if (!.is_name(field)) .stop("field must be one non-empty global name")
   if (!is.function(rule)) .stop("rule must be a function of (obs, state, context, params)")
   if (!.is_count(on_skip) && !identical(on_skip, "error") && !is.function(on_skip)) {
@@ -94,5 +98,6 @@ survey_quota <- function(rule, field = "survey", on_skip = "error") {
     .as_count(value, "survey quota")
   }
   attr(quota, "requires") <- paste0("globals.", field)
-  quota
+  attr(quota, "survey_field") <- field
+  .helper_fn(quota, c("rule", "on_skip"))
 }

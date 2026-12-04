@@ -16,7 +16,7 @@ litedown::reactor(echo = FALSE)
 Both worked models live under `inst/examples/`, use only the public OpenPVA API, and ship with runnable scripts:
 
 - **[Lord Howe Island woodhen (`inst/examples/woodhen/`)](https://github.com/BWBrook/OpenPVA/blob/main/inst/examples/woodhen/README.md)** — territorial island bird recovery with sex-specific survival, shared environmental variation, territorial pairing, captive releases, socket-cluster execution, and a structured parameter-evidence table.
-- **[Grizzly bear (`inst/examples/grizzly/`)](https://github.com/BWBrook/OpenPVA/blob/main/inst/examples/grizzly/README.md)** — seasonal lifecycle combining summer `mating_process()`, autumn harvest, engine-owned cross-interval sire retention, winter birth, and three-year maternal dependency.
+- **[Grizzly bear (`inst/examples/grizzly/`)](https://github.com/BWBrook/OpenPVA/blob/main/inst/examples/grizzly/README.md)** — seasonal lifecycle combining summer `mating_process()`, autumn harvest and winter birth within one annual interval (a sire shot after mating still fathers the litter), and three-year maternal dependency. Sire retention across intervals is shown by the seasonal herd in the rosetta vignette.
 
 ## Architecture, agent guide & heritage documents
 

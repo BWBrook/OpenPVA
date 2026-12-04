@@ -12,15 +12,23 @@ OpenPVA is a modern, open-R descendant of the GAPPS construction philosophy—bu
 so conservation biologists (and their AI agents) can compose transparent,
 inspectable, individual-based Population Viability Analyses in ordinary R.
 
-## Core architecture (OpenPVA 2.3.0)
+## Core architecture (OpenPVA 2.4.0)
 
 - **One unified, pure-base-R engine:** `NeedsCompilation: no`, `Depends: R (>= 4.1.0)`,
   and runtime `Imports` restricted to base/recommended packages (`codetools`,
   `graphics`, `grDevices`, `parallel`, `stats`, `tools`, `utils`), with only
   `litedown` and `testthat` in `Suggests` (`VignetteBuilder: litedown`). Do not
-  add `dplyr`, `tibble`, `ggplot2`, `renv` boilerplate, a lifecycle DSL, a global
-  registry, an S4/R6 hierarchy, or a second compiled sidecar engine unless a
+  add `dplyr`, `tibble`, `ggplot2`, `renv` boilerplate, a YAML/external lifecycle DSL,
+  a global registry, an S4/R6 hierarchy, or a second compiled sidecar engine unless a
   measured, unavoidable bottleneck proves pure R inadequate.
+- **Ergonomic blueprint layer compiling to native processes:** `pva_model()` separates
+  parameter-evidence, vital-rate, and initial cohort tables (`cohort_population()`) from
+  an ordered, copy-on-modify `step_*()` pipeline using statically compiled one-sided `~`
+  formulas (`R/formula.R`, `R/model.R`, `R/model_audit.R`). `compile_scenario()` lowers
+  every authored model into standard `pva_process()` and `scenario_spec()` objects with
+  zero hidden global state, zero runtime `eval()`, and seamless custom `step_process()`
+  interoperability; `run_pva_ensemble()` accepts blueprints or named structural model lists
+  directly (`seed_by = TRUE`).
 - **Direct ordered process list:** A lifecycle is an ordinary ordered list of
   `pva_process()` objects declaring `requires`, `writes`, and `creates`. Community
   processes compose through the exact same public contract without controller edits.

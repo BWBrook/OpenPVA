@@ -130,7 +130,8 @@
     params = c(list(loss = loss, cause = cause), selection),
     requires = unique(c("population.alive", attr(selection$count, "requires", exact = TRUE), requires)),
     writes = "population.alive",
-    description = description
+    description = description,
+    role = .default_role("management")
   )
 }
 
@@ -228,7 +229,8 @@ assign_process <- function(
     },
     params = c(list(field = field, value = value, event = event), selection),
     requires = unique(c(path, attr(count, "requires", exact = TRUE), requires)), writes = path,
-    description = "Assign a treatment or state value to selected living individuals."
+    description = "Assign a treatment or state value to selected living individuals.",
+    role = .default_role("management")
   )
 }
 
@@ -241,8 +243,12 @@ introduction_process <- function(
     requires = character(),
     params = list()) {
   count <- .count_function(count, "count")
+  if (is.list(fields)) {
+    creates <- unique(c(creates, names(fields)))
+    fields <- .constant_fields(fields, "fields")
+  }
   if (!is.function(fields)) {
-    .stop("fields must be a function of (n, state, context, params)")
+    .stop("fields must be a function of (n, state, context, params) or a named list")
   }
   if (!.is_name(source)) {
     .stop("source must be one non-empty character value")
@@ -268,7 +274,8 @@ introduction_process <- function(
     params = list(count = count, fields = fields, source = source, user = params),
     requires = unique(c(attr(count, "requires", exact = TRUE), requires)),
     creates = unique(c("sex", "age", creates)),
-    description = "Scheduled supplementation, release or immigration with engine-allocated ids."
+    description = "Scheduled supplementation, release or immigration with engine-allocated ids.",
+    role = .default_role("management")
   )
 }
 
@@ -368,6 +375,7 @@ pairing_process <- function(
       "population.sex", "population.alive", paste0("population.", field), requirement, requires
     )),
     writes = paste0("population.", field),
-    description = "Form monogamous pairs up to a capacity; unpaired eligible individuals remain as floaters."
+    description = "Form monogamous pairs up to a capacity; unpaired eligible individuals remain as floaters.",
+    role = .default_role("demography")
   )
 }

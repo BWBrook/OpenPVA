@@ -66,7 +66,8 @@ run_scenario <- function(
     .stop("parallel must be TRUE or FALSE")
   }
   backend <- match.arg(backend)
-  validation <- match.arg(validation)
+  if (missing(validation) && !is.null(scenario$validation)) validation <- scenario$validation
+  validation <- match.arg(validation, c("strict", "fast"))
   if (!is.character(keep) || !all(keep %in% .keep_choices)) {
     .stop("keep must be a subset of: ", paste(.keep_choices, collapse = ", "))
   }
@@ -147,7 +148,8 @@ print.pva_run <- function(x, ...) {
     workers,
     backend,
     cluster,
-    preschedule) {
+    preschedule,
+    models = NULL) {
   if (!parallel || (workers < 2L && is.null(cluster))) {
     return(lapply(items, worker, payload = payload))
   }
@@ -188,7 +190,7 @@ print.pva_run <- function(x, ...) {
   parallel::clusterCall(cluster, ".libPaths", paths, include.site = FALSE)
   parallel::clusterCall(cluster, base::library, "OpenPVA", character.only = TRUE)
   callbacks <- if (is.null(payload$scenario)) {
-    payload[c("build", "summarise")]
+    list(if (is.null(models)) payload$build else models, payload$summarise)
   } else {
     payload$scenario[c("init_fun", "processes", "initial_census")]
   }
@@ -425,4 +427,24 @@ print.pva_run <- function(x, ...) {
     on.exit(assign(".Random.seed", old, envir = .GlobalEnv))
   }
   expr
+}
+
+.preview_call <- function(fun, args, user_code) {
+  .with_rng_restored({
+    payload <- list(build = list(fun = fun, args = args),
+                    header = .pva_rng_header(.GlobalEnv$.Random.seed[1L]))
+    # An R callback can call set.seed() or RNGkind(), which clears a pending
+    # Box-Muller normal even when .Random.seed points at a private stream.
+    if (user_code && RNGkind()[[2L]] == "Box-Muller") {
+      cluster <- parallel::makePSOCKcluster(1L, rscript_args = "--vanilla")
+      on.exit(parallel::stopCluster(cluster), add = TRUE)
+      return(.dispatch(1L, .preview_worker, payload, TRUE, 1L, "psock", cluster, TRUE)[[1L]])
+    }
+    .preview_worker(1L, payload)
+  })
+}
+
+.preview_worker <- function(index, payload) {
+  .set_pva_seed(1L, payload$header)
+  do.call(payload$build$fun, payload$build$args)
 }

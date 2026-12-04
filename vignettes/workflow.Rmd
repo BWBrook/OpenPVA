@@ -44,7 +44,7 @@ adaptive releases**, and a **fixed 12-year release schedule**.
 
 ```{r model}
 build_island <- function(name, strategy = c("status_quo", "adaptive", "fixed"),
-                         n_runs = 40L, seed = 2026L) {
+                         n_runs = 20L, seed = 2026L) {
   strategy <- match.arg(strategy)
 
   init_fun <- function() {
@@ -257,14 +257,14 @@ design <- data.frame(
 ens <- run_pva_ensemble(
   design = design,
   build = function(row) build_island(row$label, row$strategy),
-  n_runs = 40L,
+  n_runs = 20L,
   summarise = function(run, row) summarise_pva(run, threshold = 15),
   seed = 2026L,
   seed_by = "pair"
 )
 
 stopifnot(length(unique(ens$member_seed)) == 1L)
-ens[, c("label", "p_ever_below", "ema", "final_mean")]
+ens[, c("label", "p_ever_below", "p_ever_below_lower", "p_ever_below_upper", "ema", "final_mean")]
 ```
 
 Finally, contrast the three management options alongside neutral genetic
@@ -290,7 +290,8 @@ legend("bottomleft", c("Survey-triggered", "Status quo"),
 par(op)
 ```
 
-Notice how survey-triggered supplementation both slashes 30-year quasi-extinction
-risk and arrests the erosion of neutral heterozygosity—and every diagnostic
-figure was drawn directly from reproducible base-R `OpenPVA` summaries with no
-external plotting dependencies.
+Each strategy has 20 replicates, so one additional run below 15 animals
+changes its estimated 30-year risk by five percentage points. The table gives
+the 95% Wilson interval for each risk estimate. The genetic trajectories show
+median heterozygosity among surviving populations. More replicates would be
+needed to estimate the size of a management effect with precision.

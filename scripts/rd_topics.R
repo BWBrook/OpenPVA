@@ -71,6 +71,7 @@ length(state$population$id))"
       writes = r"(State paths the process may change. Writing \code{population.alive} is how a process records deaths or removals.)",
       creates = r"(For a process that adds individuals: the population fields it initialises. Must include \code{sex} and \code{age} and cover every non-core field.)",
       description = "Optional one-line description.",
+      role = r"(Optional ecological role shown by \code{\link{describe_lifecycle}()} and its diagrams: \code{"environment"}, \code{"demography"}, \code{"spatial"}, \code{"management"}, \code{"survey"}, \code{"census"} or \code{"custom"}. A role given here is used as stated, ahead of the role inferred from the process name and effects. Each built-in constructor stores a role on the process it returns: the one its name and effects indicate, which is the role earlier versions displayed, or failing that the constructor's own.)",
       events = r"(\code{NULL} or events from \code{pva_events()}.)",
       census = r"(\code{NULL} or a named numeric vector of census metrics.)",
       event_type = r"(Character vector of event types. \code{"death"}, \code{"removal"}, \code{"birth"} and \code{"introduction"} are accounting events whose values must match the state change.)",
@@ -130,12 +131,12 @@ out$accounting)"
         r"( returning, for each living individual, the row of its mate (the father of its offspring) or \code{NA}. See \code{\link{mate_random}()} and \code{\link{mate_from_field}()}.)"
       ),
       require_mate = "Whether a recorded mate is required. Supplying a mate function enables this by default. With mate = NULL, reproduction is female-dominant.",
-      newborn_fields = r"(Optional function of \code{(mothers, fathers, pop, state, context, params)} returning a named list of the newborns' non-core fields. Index the supplied \code{pop} with \code{mothers} and \code{fathers}. Departed sires needed by the litter appear after the living rows, with their attributes at exit and \code{alive = FALSE}. \code{state$population} contains the living population. An unknown sire has an \code{NA} index.)",
-      newborn_field_names = r"(Names of the fields \code{newborn_fields} returns.)",
+      newborn_fields = r"(Optional function of \code{(mothers, fathers, pop, state, context, params)} returning a named list of the newborns' non-core fields. Index the supplied \code{pop} with \code{mothers} and \code{fathers}. Departed sires needed by the litter appear after the living rows, with their attributes at exit and \code{alive = FALSE}. \code{state$population} contains the living population. An unknown sire has an \code{NA} index. A named list of single values, such as \code{list(mate_id = NA_integer_)}, gives every newborn the same starting values.)",
+      newborn_field_names = r"(Names of the fields \code{newborn_fields} returns. When \code{newborn_fields} is a list its names are used.)",
       inherit = "Non-core fields copied from each mother to her offspring.",
       metrics = paste0(
         "Optional function of ", callback,
-        " returning a named numeric vector. The default reports ",
+        " returning a named numeric vector, or a named list of such functions, each giving one number or a logical vector that is counted (a list of conditions). The default reports ",
         r"(\code{n_alive}, \code{n_female} and \code{n_male}.)"
       )
     ),
@@ -216,8 +217,8 @@ cubs(mothers = 1:2, pop = pop, state = NULL, context = NULL, params = NULL))"
       ),
       order = r"(Choose individuals at random or by ascending ID for count removals and assignments. Weights require random order.)",
       capacity = r"(Capacity: one number, or a function of \code{(state, context, params)}. For \code{ceiling_process()} the maximum number of eligible individuals; for \code{pairing_process()} the maximum number of pairs (territories).)",
-      fields = r"(Function of \code{(n, state, context, params)} returning a named list with \code{sex}, \code{age} and every non-core field of the \code{n} introduced individuals. Optional \code{mother_id} and \code{father_id} must both be missing when neutral loci are enabled.)",
-      creates = r"(Fields that \code{fields} initialises.)",
+      fields = r"(Function of \code{(n, state, context, params)} returning a named list with \code{sex}, \code{age} and every non-core field of the \code{n} introduced individuals, or such a list of plain values, each recycled over the introduced individuals (\code{list(sex = c("F", "M"), age = 2L)} releases alternating sexes at age two). Optional \code{mother_id} and \code{father_id} must both be missing when neutral loci are enabled.)",
+      creates = r"(Fields that \code{fields} initialises. The names of a \code{fields} list are added automatically.)",
       source = "Label stored with the introduction event.",
       priority = r"(Pair by identifier order (\code{"id"}), random order (\code{"lottery"}), minimum total within-pair kinship (\code{"kinship"}), or minimum total breeder mean kinship followed by minimum within-pair kinship (\code{"mean_kinship"}).)",
       max_kinship = r"(For either kinship priority, the largest admissible kinship within a pair. The default \code{Inf} admits every pair.)",
@@ -485,16 +486,20 @@ all(summarise_accounting(run)$reconciled))"
     functions = "run_pva_ensemble",
     arguments = list(
       design = "Data frame with one row per ensemble member, for example the cross of structural variants, parameter draws and management options.",
-      build = r"(Function of one design row (a named list) returning a list with \code{init_fun}, \code{processes} and \code{n_steps}, and optionally \code{initial_census}, \code{dt} and \code{keep}.)",
+      build = r"(What each design row builds. A \code{\link{pva_model}()}: every design column that names a model parameter overrides it for that row. A named list of models: the design column \code{model} selects one per row, for structural comparisons. Or a function of one design row (a named list) returning a list with \code{init_fun}, \code{processes} and \code{n_steps}, and optionally \code{initial_census}, \code{dt} and \code{keep}.)",
       n_runs = "Number of inner Monte Carlo replicates per member.",
       summarise = r"(Function of \code{(result, row)} returning a data frame of summaries for one member. The default is \code{\link{summarise_pva}()}.)",
       seed = "Root seed from which member seeds are derived.",
-      seed_by = r"(Optional design columns that define blocks sharing one seed (common random numbers), for example the structural and parametric columns when management options should be compared on paired streams.)",
+      seed_by = r"(\code{NULL} gives every row its own seed. \code{TRUE} pairs all rows on one seed (common random numbers). Design column names define blocks that share a seed, for example the structural and parametric columns when management options should be compared on paired streams within each block.)",
       cache_dir = "Optional directory for resumable member summaries.",
       cache_key = "Optional revision string for model inputs read from external files or resolved dynamically."
     ),
-    description = "Separates the outer design (structure, parameters, management) from the inner Monte Carlo replicates. Each member is built, run and reduced to its summary inside a worker, so memory use does not grow with the size of the design.",
-    details = r"(The builder and summary draw on a reproducible member substream. Cache entries record callback code and statically referenced inputs, package and R versions, the row, member seed, full RNG specification (including the binomial generator when available), replicate count, validation mode and cache key. Member seeds are a deterministic function of \code{seed} and the design order, so the ensemble is reproducible and independent of the number of workers and of the backend.)",
+    description = "Separates the outer design (structure, parameters, management) from the inner Monte Carlo replicates. For an authored model, the coordinator compiles each design row once and passes the scenario to the worker. A function builder runs on the worker. Each worker returns the member summary.",
+    details = r"(The builder and summary draw on a reproducible member substream. Cache entries record callback code and statically referenced inputs, package and R versions, the row, member seed, full RNG specification (including the binomial generator when available), replicate count, validation mode and cache key. Member seeds are a deterministic function of \code{seed} and the design order, so the ensemble is reproducible and independent of the number of workers and of the backend.
+
+With a model as \code{build}, a design cell that is \code{NA} leaves the parameter at its base value, declared parameters take precedence over descriptive columns (\code{label} and \code{scenario}) and may also appear in \code{seed_by}. A named list of structural models reserves \code{model} for selection. Any other column that is not a parameter is an error, as is an override that cannot change the row's model (see \code{\link{compile_scenario}()}). Every row is compiled and validated before a seed is drawn or a worker started, and each cache entry records its own selected model's parameters, rate tables and steps. Editing one structure recomputes its members.
+
+A shared seed gives the rows the same replicate streams at the start of every run. Environmental draws and demography share one stream, so rows whose trajectories diverge then consume it differently: pairing removes between-row seed noise but does not hold the environmental sequence fixed.)",
     value = r"(A data frame of class \code{pva_ensemble}: the design rows, \code{member}, \code{member_seed} and the summary columns. Provenance is attached as an attribute. \code{\link[=plot.pva_ensemble]{plot()}} contrasts the members.)",
     examples = r"(design <- expand.grid(survival = c(0.7, 0.9), harvest = c(0, 2))
 build <- function(row) {
@@ -516,11 +521,13 @@ run_pva_ensemble(design, build, n_runs = 40, seed = 7,
     title = "Vital rates from age-by-sex tables",
     functions = c("validate_age_sex_table", "age_sex_rate"),
     arguments = list(
-      table = r"(Data frame with \code{age_min}, \code{age_max} (which may be \code{Inf}), \code{sex} and the value column.)",
+      table = r"(Data frame with \code{sex}, the value column and the age classes, given either as \code{age_min} and \code{age_max} (which may be \code{Inf}) or as one \code{age} column holding whole ages, ranges such as \code{"2-4"} or an open class such as \code{"5+"}. \code{sex} is \code{"F"}, \code{"M"} or \code{"All"} for a class shared by both sexes.)",
+      by = r"(Optional names of further table columns that stratify the rates, for example \code{"patch_id"} or a stage field. Each must also be a population field; an individual's rate is looked up within its own stratum.)",
       value = "Name of the column holding the rate.",
       missing_sex = r"(When a living individual's sex has no rows in the table, \code{"error"} (the default) raises an error and \code{"zero"} returns zero for that individual. Use \code{"zero"} for a female-only fecundity table when males should receive zero.)"
     ),
     description = r"(\code{age_sex_rate()} compiles a table into a vectorised rate function for \code{\link{survival_process}()} or \code{\link{reproduction_process}()}. An uncovered age for a represented sex raises an error in either mode.)",
+    details = r"(Age classes must not overlap within a sex (and stratum). A gap between classes is found when an individual of that age is looked up; a \code{\link{pva_model}()} that uses the table through \code{rate()} rejects gaps, a missing sex and uncovered starting or newborn ages when it is compiled, before any replicate runs.)",
     value = paste0(
       r"(\code{validate_age_sex_table()} returns the table invisibly. \code{age_sex_rate()} returns a function of )",
       callback, "."
@@ -530,7 +537,12 @@ run_pva_ensemble(design, build, n_runs = 40, seed = 7,
   sex = c("F", "F", "M"), p_surv = c(0.5, 0.9, 0.8)
 )
 survival <- age_sex_rate(rates, "p_surv")
-survival(pva_population(sex = c("F", "F", "M"), age = c(0, 5, 2)), NULL, NULL, NULL))"
+survival(pva_population(sex = c("F", "F", "M"), age = c(0, 5, 2)), NULL, NULL, NULL)
+
+# the same idea in the shorthand an ecologist would type into a spreadsheet
+shorthand <- data.frame(age = c("0", "1-2", "3+"), sex = "All", p_surv = c(0.5, 0.8, 0.9))
+age_sex_rate(shorthand, "p_surv")(pva_population(sex = c("F", "M"), age = c(2, 7)),
+                                  NULL, NULL, NULL))"
   ),
   spatial = list(
     title = "Movement among discrete patches",
@@ -636,9 +648,9 @@ plot(ensemble))"
   lifecycle = list(
     title = "Inspect and diagram a model lifecycle",
     functions = c("describe_lifecycle", "format_lifecycle"),
-    methods = c("plot.pva_scenario", "plot.pva_lifecycle"),
+    methods = c("plot.pva_scenario", "plot.pva_model", "plot.pva_lifecycle"),
     arguments = list(
-      x = r"(A \code{pva_scenario} from \code{\link{scenario_spec}()}, a \code{pva_run} from \code{\link{run_scenario}()}, a \code{pva_lifecycle} from \code{describe_lifecycle()}, or an ordered list of \code{\link{pva_process}()} objects.)",
+      x = r"(A \code{\link{pva_model}()}, a \code{pva_scenario} from \code{\link{scenario_spec}()} or \code{\link{compile_scenario}()}, a \code{pva_run} from \code{\link{run_scenario}()}, a \code{pva_lifecycle} from \code{describe_lifecycle()}, or an ordered list of \code{\link{pva_process}()} objects.)",
       state = r"(Optional \code{\link{pva_state}()} object used to annotate the summary and diagram with starting abundance, pedigree tracking, neutral loci and \code{mate_field} without invoking \code{init_fun()}.)",
       format = r"(Output format for \code{format_lifecycle()}: \code{"text"} for a console summary, \code{"mermaid"} for a Mermaid flowchart or \code{"dot"} for Graphviz DOT.)",
       show_flows = r"(Whether to draw dashed inter-process data-flow arcs inferred from declared \code{writes} and \code{requires} fields. \code{TRUE} (the default) suppresses broadcast \code{population.age} fans when three or more steps read age; use \code{"all"} to draw every arc or \code{FALSE} to omit arcs.)",
@@ -646,12 +658,14 @@ plot(ensemble))"
       `...` = r"(Reserved for future graphical extensions.)"
     ),
     description = r"(Translate any OpenPVA process list, scenario or run into an ordered audit table, a base-graphics node-and-edge lifecycle flow diagram or a Mermaid/Graphviz specification. Inspection draws no random numbers.)",
-    details = r"(\code{describe_lifecycle()} classifies each process into an ecological role (\code{environment}, \code{demography}, \code{spatial}, \code{management}, \code{survey}, \code{census} or \code{custom}) and infers inter-process data flows from declared \code{writes} and \code{requires} paths. A field required before it is written later in the same interval is recorded as a \code{carryover} dependency for the next interval.
+    details = r"(\code{describe_lifecycle()} classifies each process into an ecological role (\code{environment}, \code{demography}, \code{spatial}, \code{management}, \code{survey}, \code{census} or \code{custom}) and infers inter-process data flows from declared \code{writes} and \code{requires} paths. A field required before it is written later in the same interval is recorded as a \code{carryover} dependency for the next interval. A role stored on a process is used as given. \code{pva_process(role = )} sets one explicitly. A built-in constructor stores the role its process name and declared effects indicate, so a \code{survival_process()} named \code{"autumn_harvest"} is shown under management as in earlier versions, and falls back to the constructor's own role when they indicate none. A process with no stored role is classified from its name and declared effects each time it is inspected.
+
+A \code{pva_model} is compiled with its base parameters and described with its own initial state. For a model, or a scenario or run compiled from one, the result also carries an \code{"authoring"} attribute with each step's formulas and the parameter values bound into them, and the text summary lists them under "Authored steps". Mermaid, DOT and diagram output are the same for authored and hand-written lifecycles.
 
 \code{plot.pva_scenario()} and \code{plot.pva_lifecycle()} render a pure-base-R node-and-edge flow diagram: a single left-to-right row for up to five interval processes, or a two-row clockwise cycle for six or more processes, with dashed data-flow arcs and an interval-return loop.
 
 \code{format_lifecycle()} returns a single character string ready to paste into Markdown/Quarto (\code{"mermaid"}), Graphviz (\code{"dot"}) or plain-text reports (\code{"text"}).)",
-    value = r"(\code{describe_lifecycle()} returns a data frame of class \code{pva_lifecycle} with one row per ordered step and \code{"edges"} and \code{"metadata"} attributes. \code{format_lifecycle()} returns a length-one character string. \code{plot.pva_scenario()} and \code{plot.pva_lifecycle()} return the \code{pva_lifecycle} object invisibly.)",
+    value = r"(\code{describe_lifecycle()} returns a data frame of class \code{pva_lifecycle} with one row per ordered step and \code{"edges"} and \code{"metadata"} attributes. \code{format_lifecycle()} returns a length-one character string. The \code{plot()} methods return the \code{pva_lifecycle} object invisibly.)",
     examples = r"(scenario <- scenario_spec(
   name = "island-adaptive", n_runs = 50, n_steps = 20, seed = 1,
   init_fun = function() pva_population(sex = rep(c("F", "M"), 8), age = 2),
@@ -676,5 +690,205 @@ lc <- describe_lifecycle(scenario)
 lc
 plot(scenario)
 cat(format_lifecycle(scenario, "mermaid"), "\n"))"
+  ),
+  pva_model = list(
+    title = "Author a model from separated inputs",
+    functions = c("pva_model", "cohort_population", "compile_scenario"),
+    arguments = list(
+      params = r"(Model parameters: a named list, or a parameter table (data frame, for example from \code{read.csv()}) with a \code{parameter} (or \code{name}) column, a \code{value} column and any further evidence columns such as \code{unit}, \code{source} or \code{notes}, which are kept for \code{\link{describe_parameters}()}. Values in a text column are read as numbers, \code{TRUE}/\code{FALSE} or text, one parameter per row. Set \code{type = "character"} to preserve a code such as \code{"001"} when the input value is text. A list may also hold vectors and matrices.)",
+      rates = r"(Vital-rate table for \code{rate("<column>")} lookups in formulas, in any layout \code{\link{age_sex_rate}()} accepts, or a named list of such tables.)",
+      init = r"(The initial population: a cohort-count table as for \code{cohort_population()}; a founder table with one row per individual (\code{sex}, \code{age} and optionally \code{mother_id}, \code{father_id} and custom fields); a \code{\link{pva_population}()}; or a function of no arguments returning one of these.)",
+      n_steps = "Number of intervals to simulate.",
+      fields = r"(Named list of default values for custom individual fields, for example \code{list(mate_id = NA_integer_)}. Each default is added to the initial population when absent, given to newborns by \code{\link{step_reproduction}()} and to released animals by \code{\link{step_introduce}()}, unless a step sets or inherits the field itself. A default needs an explicit type: write \code{NA_integer_}, not \code{NA}.)",
+      globals = "Named list of starting values for shared globals that a step reads before any step has written them.",
+      name = "Model name, used as the default scenario name.",
+      dt = "Duration of one interval.",
+      pedigree = r"(Whether the engine tracks exact pedigree inbreeding; see \code{\link{pva_state}()}.)",
+      n_loci = "Number of unlinked neutral loci dropped through the pedigree.",
+      mate_field = r"(Optional custom field in which females keep a sire across intervals; see \code{\link{pva_state}()}.)",
+      initial_census = r"(\code{TRUE} takes a year-zero census with the model's last \code{\link{step_census}()} (none if the model has no census), \code{FALSE} takes none, and a step name selects that census.)",
+      counts = r"(Cohort-count table with an \code{age} column and either \code{sex} and \code{n}, or \code{females} and \code{males}. Any further column, such as \code{patch_id}, becomes a population field with that row's value. Individuals are created in row order; the \code{females}/\code{males} layout lists all females before all males.)",
+      `...` = r"(Further fields given to every individual, as in \code{\link{pva_population}()}.)",
+      model = r"(A \code{pva_model}.)",
+      overrides = "Named list of parameter values that replace the model's base values for this scenario.",
+      n_runs = "Number of replicate runs.",
+      seed = r"(Optional root seed, as in \code{\link{scenario_spec}()}.)",
+      validation = r"(Default execution mode for \code{\link{run_scenario}()}. Choose \code{"strict"} for complete transition checks or \code{"fast"} for a previously validated model. Both modes check the compiled process list against the initial state. An explicit mode in \code{run_scenario()} overrides this default.)"
+    ),
+    description = r"(\code{pva_model()} holds a model's inputs apart from its lifecycle: parameters, vital-rate tables, the initial population and the custom individual fields. Steps are then added in order with the \code{\link[=lifecycle_steps]{step_*()}} functions, usually in a pipe. \code{compile_scenario()} turns the model into an ordinary \code{pva_scenario}, built from the same constructors a hand-written model uses, for \code{\link{run_scenario}()}.)",
+    details = r"(A \code{pva_model} is a plain value. Adding a step returns a new model; nothing is registered or stored elsewhere, and a stored formula keeps only its expression, never the environment it was written in.
+
+Compilation resolves every formula once against the model's parameters, population fields, globals, the context values \code{time}, \code{dt}, \code{n_steps} and \code{N}, and its \code{rate()} tables, and rewrites it into an ordinary closure with the parameter values written in (see \code{\link{lifecycle_steps}}). The closure is bound to the package namespace or a locked child environment holding its rate lookups, so it runs as fast as the hand-written equivalent and travels unchanged to fork and socket workers. The required fields of every process are derived from what its formulas read.
+
+Compilation fails, before any random number is drawn, on: a symbol that is not in the vocabulary; a name used for two things (say a parameter and a population field); a function outside the pure-function list, an assignment or a random draw in a formula; a rate table with overlapping or missing age classes in a sex or stratum, no open terminal age class for a sex and its fixed strata when ageing is enabled, or a probability outside [0, 1]; a step that reads a global written only by a disabled step, or a survey quota placed before its survey; an unknown override; and an override that cannot affect the scenario because only disabled steps use that parameter. The message names the step and the offending symbol or value. A base parameter that no step uses is not an error; \code{\link{describe_parameters}()} lists it as unused.
+
+\code{cohort_population()} is the population builder \code{pva_model()} applies to a cohort table; use it directly with \code{\link{pva_state}()} in hand-written models.)",
+    value = r"(\code{pva_model()} returns a \code{pva_model}. \code{cohort_population()} returns a population as \code{\link{pva_population}()} does. \code{compile_scenario()} returns a \code{pva_scenario} whose \code{authoring} element records each step's formulas and bound parameter values for \code{\link{describe_lifecycle}()}.)",
+    seealso = r"(\code{\link{lifecycle_steps}} for the steps and the formula vocabulary, \code{\link{describe_model}()} for the audit, and \code{\link{run_pva_ensemble}()}, which accepts a model directly.)",
+    examples = r"(parameters <- data.frame(
+  parameter = c("capacity", "female_share", "releases", "release_size"),
+  value = c("60", "0.5", "FALSE", "4"),
+  source = c("habitat map", "assumed", "scenario", "scenario")
+)
+rates <- data.frame(
+  age = c("0", "1", "2+"), sex = "All",
+  p_surv = c(0.55, 0.80, 0.88), p_breed = c(0, 0.5, 0.9), litter = c(0, 1.2, 1.6)
+)
+cohorts <- data.frame(age = 0:2, females = c(6, 4, 8), males = c(6, 4, 7))
+
+model <- pva_model(parameters, rates, cohorts, n_steps = 15, name = "island") |>
+  step_survival(~ rate("p_surv") * ceiling_density_multiplier(N, capacity)) |>
+  step_age() |>
+  step_reproduction(~ rate("p_breed"), litter_poisson(~ rate("litter")),
+                    offspring_sex_bernoulli(~ female_share),
+                    mate = mate_random(~ age >= 1)) |>
+  step_introduce(~ release_size, fields = list(sex = c("F", "M"), age = 1L),
+                 name = "release", when = 0:4, enabled = ~ releases) |>
+  step_census()
+model
+
+result <- run_scenario(compile_scenario(model, n_runs = 20, seed = 1))
+summarise_pva(result, threshold = 10)[c("p_ever_below", "final_mean")]
+
+# the same model with the release step switched on, paired on one seed
+run_pva_ensemble(data.frame(releases = c(FALSE, TRUE)), model, n_runs = 20,
+                 seed = 1, seed_by = TRUE)[c("releases", "final_mean", "ema")])"
+  ),
+  lifecycle_steps = list(
+    title = "Lifecycle steps for an authored model",
+    functions = c(
+      "step_environment", "step_catastrophe", "step_survival", "step_age", "step_pairing",
+      "step_mating", "step_reproduction", "step_dispersal", "step_survey", "step_remove",
+      "step_ceiling", "step_introduce", "step_assign", "step_census", "step_process"
+    ),
+    arguments = list(
+      model = r"(A \code{\link{pva_model}()}.)",
+      `...` = r"(Named environment variables, drawn in the order given. Each is \code{\link{env_ar1}()}, \code{\link{env_trend}()}, a formula giving the variable's value for the interval, or a function of \code{(state, context, params)}. A formula may read variables listed before it.)",
+      when = r"(When the step runs: every interval (\code{TRUE}), the listed zero-based intervals, a formula such as \code{~ time \%\% 2 == 0} or \code{~ release_years}, or a function of \code{(state, context, params)}. On a skipped interval, a survey emits \code{survey_skip} and clears its observation, and a catastrophe sets its flag to \code{FALSE}. Other skipped steps leave the state unchanged.)",
+      enabled = r"(Whether the step is part of the compiled lifecycle: \code{TRUE}, \code{FALSE}, or a formula naming a flag parameter, such as \code{~ releases}, so a scenario can switch the step by overriding that parameter.)",
+      requires = r"(Additional state paths read by any R function supplied to the step. Fields and globals read by formulas are declared automatically.)",
+      uses = r"(With the default \code{NULL}, the compiler traces direct reads such as \code{params$capacity} and \code{params[["capacity"]]}. If an enabled callback or factory reads or forwards \code{params} indirectly, declare the names it reads. Use \code{character()} if it forwards the list unread. Such callbacks receive the full parameter list with overrides applied. The declared and directly traced names determine which overrides are accepted and which uses appear in the audit.)",
+      probability = "Per-individual probability: of surviving the interval, of removal or assignment, or (for a catastrophe) the chance that the event occurs in an interval.",
+      mortality = "Probability that an eligible individual dies when the catastrophe occurs.",
+      eligible = "Condition selecting the individuals the step applies to. Omit it to apply the step to every living individual.",
+      cause = r"(Label stored with the step's accounting events, for example \code{"harvest"}.)",
+      global = "Name of the global that records whether the catastrophe occurred.",
+      stage = r"(\code{NULL} for ordinary survival. \code{"pre"} or \code{"post"} splits one interval's survival around a mid-interval event, as \code{\link{staged_survival_process}()} does.)",
+      post_share = "For a staged step, the share of the interval's mortality that falls after the mid-interval event.",
+      field = r"(The population field or global the step uses: the mate field for pairing and mating, the patch field for dispersal, the field to set for \code{step_assign()}, the global holding the survey record, or the temporary global shared by staged survival steps.)",
+      increment = "Whole number of age units added.",
+      capacity = "Maximum number of pairs for pairing, or of eligible individuals for a ceiling.",
+      priority = r"(How pairs form; see \code{\link{pairing_process}()}.)",
+      max_kinship = "Largest admissible kinship within a pair.",
+      by = "Optional population field; partners must share its value.",
+      male_capacity = "Maximum number of females one male can sire in the step.",
+      weights = "Relative weight of each individual for weighted selection; zero excludes it.",
+      clear = r"(Whether mating first clears every recorded mate; see \code{\link{mating_process}()}.)",
+      breeding_probability = "Probability that a female breeds.",
+      litter_size = r"(A litter helper such as \code{\link{litter_poisson}()}, \code{\link{litter_binomial}()} or \code{\link{litter_categorical}()}.)",
+      offspring_sex = r"(An offspring-sex helper such as \code{\link{offspring_sex_bernoulli}()}. Required: no sex ratio is assumed.)",
+      mate = r"(Optional mate helper: \code{\link{mate_random}()}, \code{\link{mate_min_kinship}()} or \code{\link{mate_from_field}()}.)",
+      require_mate = "Whether a female needs a mate to breed.",
+      newborn_fields = r"(Named list of newborn values for custom fields, overriding the model's \code{fields} defaults, or a function as for \code{\link{reproduction_process}()}.)",
+      inherit = "Custom fields copied from each mother to her offspring.",
+      transition = "Square matrix of movement probabilities with patch names on rows and columns; every eligible individual moves by its row.",
+      destination = "Rule giving each individual's destination patch, as an alternative to a transition matrix.",
+      patches = "Patch identifiers, needed with a destination rule.",
+      count = "Number of individuals to move, remove, introduce or assign in the interval.",
+      detection = "Per-individual detection probability.",
+      select = "Condition choosing exactly which individuals to remove or assign.",
+      order = r"(Take individuals at random (\code{"random"}) or by ascending identifier (\code{"id"}) when \code{count} is given.)",
+      fields = r"(Named list with \code{sex}, \code{age} and any custom field of the introduced individuals; values are recycled over them. The model's \code{fields} defaults fill what the list omits. A function as for \code{\link{introduction_process}()} is also accepted.)",
+      source = "Label stored with the introduction event.",
+      value = "Value to assign: a constant, a formula evaluated for the selected individuals, or a function.",
+      event = "Name of the event that counts assigned individuals.",
+      metrics = r"(Census metrics: a named list of formulas, each giving one number or a condition to count (\code{list(n_alive = ~ N, adult_females = ~ sex == "F" & age >= 2)}); one formula returning a named vector; or a function as for \code{\link{census_process}()}. \code{NULL} reports \code{n_alive}, \code{n_female} and \code{n_male}.)",
+      process = r"(Any \code{pva_process}: the output of an OpenPVA constructor or of \code{\link{pva_process}()}. A deterministic factory of one argument, \code{params}, returning a process is called once per enabled step with the scenario's bound parameters.)"
+    ),
+    description = r"(Each \code{step_*()} adds one step to the end of a \code{\link{pva_model}()} and returns the new model, so a lifecycle reads top to bottom in a pipe. Order is biology: survival before ageing is pre-ageing mortality, and a census observes whatever precedes it. Every step compiles to the OpenPVA constructor of the same purpose, and \code{step_process()} inserts any hand-written or native process at that exact position.)",
+    details = r"(\strong{Values, formulas or functions.} Wherever a step takes a rate, condition, count or value you can give a constant, a one-sided formula, or an R function with the signature the underlying constructor documents. A formula is the closure-free form: \code{~ ifelse(age == 0, s_juvenile, s_adult)} instead of \code{function(pop, state, context, params) ifelse(pop$age == 0, params$s_juvenile, params$s_adult)}.
+
+\strong{What a formula may contain.}
+\itemize{
+\item parameters declared in \code{pva_model(params = )};
+\item population fields: \code{age}, \code{sex}, \code{id}, \code{mother_id}, \code{father_id}, \code{pedigree_F} (with a pedigree) and the model's custom fields such as \code{mate_id} or \code{patch_id};
+\item globals written by an earlier step, such as an environment variable or a catastrophe flag, or given a starting value in \code{pva_model(globals = )};
+\item \code{time} (the zero-based interval), \code{dt}, \code{n_steps} and \code{N} (the number of living individuals);
+\item \code{rate("<column>")}, the age-and-sex lookup of that column of the model's rate table, with the options \code{table = }, \code{missing_sex = "zero"} and \code{by = } (see \code{\link{age_sex_rate}()});
+\item arithmetic, comparison and logical operators, indexing with \code{[}, \code{if}/\code{ifelse}, and the pure functions \code{abs}, \code{sqrt}, \code{exp}, \code{log}, \code{floor}, \code{ceiling}, \code{round}, \code{min}, \code{max}, \code{pmin}, \code{pmax}, \code{sum}, \code{mean}, \code{prod}, \code{any}, \code{all}, \code{which}, \code{length}, \code{c}, \code{rep}, \code{is.na}, \code{\%in\%}, \code{match}, \code{unique}, \code{cumsum}, \code{as.numeric} and relatives, \code{plogis}, \code{qlogis}, \code{pnorm}, \code{qnorm}, \code{pbeta}, \code{qbeta} and \code{median};
+\item the OpenPVA helpers \code{\link{shift_logit}()}, \code{\link{qbeta_norm}()}, \code{\link{inbreeding_multiplier}()}, \code{\link{ceiling_density_multiplier}()}, \code{\link{beverton_holt_multiplier}()}, \code{\link{ricker_multiplier}()}, \code{\link{sex_ratio_effective_size}()} and \code{patch_counts(patches)}, which counts the living population by patch.
+}
+Names must be unambiguous, so a parameter cannot share a name with a field, a global or one of the reserved words. Assignment, function definitions, random draws and anything with a side effect are rejected: write those as an R function or a \code{step_process()}.
+
+Functions in the allowlist may be namespace-qualified, for example \code{stats::plogis()} and \code{OpenPVA::shift_logit()}. A per-individual formula is evaluated once per step for the whole living population. Logical probabilities contribute 0 or 1. A formula that reads only parameters is evaluated when the model is compiled and passed on as a constant.
+
+\strong{Helpers inside steps.} \code{\link{env_ar1}()}, \code{\link{env_trend}()}, \code{\link{spatial_correlation}()}, the litter, offspring-sex and mate helpers and \code{\link{survey_quota}()} accept formulas for their own arguments when used in a step, for example \code{env_ar1(sd = ~ env_sd)}, \code{litter_poisson(~ rate("litter"))} or \code{mate_random(~ age >= maturity)}. They are then bound to the scenario's parameters at compile time. Inside \code{survey_quota()}, \code{observed} and \code{obs$count} give the survey count. The current observation also exposes \code{obs$visited}, \code{obs$ids} and \code{obs$time}.
+
+\strong{Fields of new individuals.} Newborns and released animals receive the model's \code{fields} defaults for every custom field a step does not set or inherit. A custom field with no default and no value on the step is reported when the model is compiled.
+
+\strong{Scheduling and switching.} \code{when} restricts a step to some intervals; \code{enabled} decides at compile time whether the step exists in a scenario at all. A step disabled through a flag parameter draws no random numbers and leaves no rows in the event or accounting tables.)",
+    value = r"(The \code{pva_model} with the step appended.)",
+    seealso = r"(\code{\link{pva_model}()}, \code{\link{compile_scenario}()} and \code{\link{describe_model}()}; the constructors each step compiles to, \code{\link{survival_process}()}, \code{\link{reproduction_process}()}, \code{\link{removal_process}()}, \code{\link{environment_process}()}, \code{\link{dispersal_process}()} and \code{\link{survey_process}()}.)",
+    examples = r"(model <- pva_model(
+  params = list(s_juvenile = 0.5, s_adult = 0.85, env_sd = 0.3, maturity = 2,
+                detect = 0.7, trigger = 12, release = 4),
+  init = data.frame(age = c(1, 3), sex = c("F", "M"), n = 8),
+  n_steps = 10, pedigree = TRUE
+) |>
+  step_environment(weather = env_ar1(sd = ~ env_sd, phi = 0.4)) |>
+  step_survival(~ shift_logit(ifelse(age == 0, s_juvenile, s_adult), weather) *
+                  inbreeding_multiplier(pedigree_F, 3.14)) |>
+  step_age() |>
+  step_reproduction(~ 0.8 * (age >= maturity), litter_poisson(1.3),
+                    offspring_sex_bernoulli(0.5),
+                    mate = mate_min_kinship(~ age >= maturity)) |>
+  step_survey(~ detect, when = ~ time %% 2 == 0, field = "count") |>
+  step_introduce(
+    survey_quota(~ if (observed < trigger) release else 0, field = "count", on_skip = 0),
+    fields = list(sex = c("F", "M"), age = 2L), name = "release"
+  ) |>
+  step_process(pva_process(
+    "tag_oldest", function(state, context, params) pva_result(state),
+    requires = "population.age"
+  )) |>
+  step_census(list(n_alive = ~ N, breeders = ~ age >= maturity))
+
+describe_lifecycle(model)
+run <- run_scenario(compile_scenario(model, n_runs = 10, seed = 3))
+all(summarise_accounting(run)$reconciled))"
+  ),
+  model_audit = list(
+    title = "Audit an authored model and its parameters",
+    functions = c("describe_model", "describe_parameters"),
+    arguments = list(
+      model = r"(A \code{\link{pva_model}()}.)",
+      overrides = r"(Named list of parameter overrides to audit, as for \code{\link{compile_scenario}()}.)",
+      life_table = r"(Optional list for a deterministic check of the authored rates with \code{\link{life_table_metrics}()}: \code{survival} and \code{fecundity} (daughters per female), each a numeric vector by age or a formula of parameters, \code{age} and \code{rate()}, evaluated for females of every age class; and optionally \code{timing}, \code{plus_group} and \code{max_age}.)"
+    ),
+    description = r"(\code{describe_model()} reports what a model will build before anything runs: the initial cohorts, custom fields, each step with its formulas and the parameter values bound into them, and the parameter table. \code{describe_parameters()} returns that table alone. Neither draws a random number.)",
+    details = r"(The parameter table has one row per declared parameter: its \code{base} value, the effective \code{value} once \code{overrides} are applied, whether it is \code{overridden}, the steps that use it (\code{used_by}), a \code{status}, and the evidence columns of the parameter table the model was built from. The status is \code{"active"} when an enabled step or a step switch uses the parameter, \code{"inactive"} when only disabled steps do, and \code{"unused"} when nothing does. For indirect parameter reads in a callback or factory, supply the names in the step's \code{uses} argument. The \code{base} and \code{value} columns are lists. Use \code{[[i]]} to extract row \code{i} in its original type, including matrix dimensions and dimnames. Evidence columns that share a name with an audit column receive the prefix \code{evidence.}.
+
+Unused base parameters are reported, not rejected, because a disabled step may legitimately leave a parameter idle. An \emph{override} of such a parameter is an error.)",
+    value = r"(\code{describe_parameters()} returns a data frame. \code{describe_model()} returns a list of class \code{pva_model_audit} with \code{name}, \code{settings}, \code{n_initial}, \code{initial} (counts by sex and age), \code{fields}, \code{globals}, \code{steps} (one row per step, including disabled ones), \code{parameters}, \code{unused} and, when requested, \code{life_table}; printing it gives a readable report.)",
+    seealso = r"(\code{\link{describe_lifecycle}()} and \code{plot()} for the process-level view of the same model.)",
+    examples = r"(rates <- data.frame(age = c("0", "1", "2+"), sex = "All",
+                    p_surv = c(0.5, 0.8, 0.9), p_breed = c(0, 0.6, 1), litter = c(0, 1.2, 2))
+model <- pva_model(
+  params = data.frame(parameter = c("capacity", "female_share", "spare"),
+                      value = c(80, 0.5, 1), unit = c("animals", "proportion", "-")),
+  rates = rates, init = data.frame(age = 0:2, females = c(4, 3, 6), males = c(4, 3, 5)),
+  n_steps = 20
+) |>
+  step_survival(~ rate("p_surv") * ceiling_density_multiplier(N, capacity)) |>
+  step_age() |>
+  step_reproduction(~ rate("p_breed"), litter_poisson(~ rate("litter")),
+                    offspring_sex_bernoulli(~ female_share)) |>
+  step_census()
+
+describe_parameters(model, overrides = list(capacity = 60))
+describe_model(model, life_table = list(
+  survival = ~ rate("p_surv"),
+  fecundity = ~ rate("p_breed") * rate("litter") * female_share
+)))"
   )
 )

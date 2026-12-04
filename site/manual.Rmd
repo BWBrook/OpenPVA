@@ -1,6 +1,6 @@
 ---
 title: "Function reference"
-subtitle: "All 62 exported functions and S3 methods grouped by ecological role"
+subtitle: "All 82 exported functions and S3 methods grouped by ecological role"
 ---
 
 ```{r, include = FALSE}

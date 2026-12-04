@@ -354,7 +354,8 @@ inbreeding_proxy_process <- function(
     ),
     requires = unique(c(paste0("globals.", global), requires)),
     writes = paste0("globals.", global),
-    description = "Update an aggregate expected inbreeding coefficient from effective size."
+    description = "Update an aggregate expected inbreeding coefficient from effective size.",
+    role = .default_role("demography")
   )
 }
 

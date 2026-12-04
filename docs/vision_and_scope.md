@@ -37,15 +37,18 @@ without hiding assumptions.
 
 A modeller should be able to:
 
-1. compose an ordered lifecycle from reusable or project-defined R processes;
-2. replace, repeat, omit, or add a process without editing the engine controller;
-3. inspect what each process requires and writes;
-4. test stochastic simulations against independent expected-value calculations
+1. author a model from parameter, vital-rate and cohort tables and an ordered
+   list of steps without writing functions, and see where every input goes
+   before anything runs;
+2. compose an ordered lifecycle from reusable or project-defined R processes;
+3. replace, repeat, omit, or add a process without editing the engine controller;
+4. inspect what each process requires and writes;
+5. test stochastic simulations against independent expected-value calculations
    where matched life-table or matrix assumptions permit it;
-5. reproduce runs from explicit parameters, seeds, versions, and provenance;
-6. validate transformations, accounting identities, special cases, hindcasts,
+6. reproduce runs from explicit parameters, seeds, versions, and provenance;
+7. validate transformations, accounting identities, special cases, hindcasts,
    and decision-relevant outputs;
-7. retain replicate-level evidence rather than only polished summaries.
+8. retain replicate-level evidence rather than only polished summaries.
 
 Community extension is a core acceptance condition: a third-party process must
 compose through the public contract without a new engine branch or central
@@ -67,6 +70,16 @@ registry entry.
 - **No premature platform.** No YAML lifecycle DSL, plugin manager, dependency-
   injection system, global registry, or S4/R6 hierarchy until demonstrated use
   proves that simpler R composition is inadequate.
+- **Authoring is R, not a second language.** The 2.4 authoring layer
+  (`pva_model()`, `step_*()`, `compile_scenario()`) exists because closure-heavy
+  syntax hid the biology from the ecologists who own it. It stays inside these
+  commitments: a model is a plain copy-on-modify value with no registry or
+  hidden state; its formulas are ordinary R expressions over a closed
+  vocabulary, checked and rewritten once into closures; and the compiled model
+  is the same list of `pva_process()` objects, run by the same engine, with
+  the same contract and no separate execution path. Inputs live in data frames
+  and lists that the user reads however they like; the package defines no
+  file format.
 - **Clean realignment.** Obsolete controller paths will be removed rather than
   preserved behind compatibility adapters when implementation is authorised.
 - **Locked lean defaults.** Replicate-level L'Ecuyer-CMRG streams, declared
@@ -96,7 +109,10 @@ OpenPVA is:
   representation is not required for the first realignment;
 - a reproducible analysis substrate for uncertainty, sensitivity, hindcasting,
   scenario comparison, and reporting;
-- designed for code-capable ecologists and extensible by community R packages.
+- designed for practising conservation ecologists, who author models from
+  tables and ordered steps, and for code-capable ecologists, methodologists
+  and AI agents, who extend it with ordinary R processes and community
+  packages. Both groups work on the same objects.
 
 OpenPVA is not:
 
@@ -122,6 +138,10 @@ with observation-based quotas, analytical female life tables, expected minimum
 abundance, designed ensembles, serial/fork/PSOCK L'Ecuyer-CMRG bit-parity, and
 base-graphics plotting. `docs/design/lifecycle_process_contract.md` is the
 engine contract.
+
+OpenPVA 2.4 adds the authoring front-end over that unchanged engine: separated
+inputs, piped lifecycle steps written as statically compiled formulas,
+model-driven and structural ensembles, and parameter-provenance audits.
 
 Empirical parameterisation, formal hindcasting, structured global sensitivity
 wrappers, and external calibration workflows remain deliberately outside the

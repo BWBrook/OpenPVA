@@ -4,17 +4,21 @@
 \alias{validate_age_sex_table}
 \title{Vital rates from age-by-sex tables}
 \usage{
-validate_age_sex_table(table, value)
+validate_age_sex_table(table, value, by = NULL)
 
-age_sex_rate(table, value, missing_sex = c("error", "zero"))
+age_sex_rate(table, value, missing_sex = c("error", "zero"), by = NULL)
 }
 \arguments{
-\item{table}{Data frame with \code{age_min}, \code{age_max} (which may be \code{Inf}), \code{sex} and the value column.}
+\item{table}{Data frame with \code{sex}, the value column and the age classes, given either as \code{age_min} and \code{age_max} (which may be \code{Inf}) or as one \code{age} column holding whole ages, ranges such as \code{"2-4"} or an open class such as \code{"5+"}. \code{sex} is \code{"F"}, \code{"M"} or \code{"All"} for a class shared by both sexes.}
 \item{value}{Name of the column holding the rate.}
+\item{by}{Optional names of further table columns that stratify the rates, for example \code{"patch_id"} or a stage field. Each must also be a population field; an individual's rate is looked up within its own stratum.}
 \item{missing_sex}{When a living individual's sex has no rows in the table, \code{"error"} (the default) raises an error and \code{"zero"} returns zero for that individual. Use \code{"zero"} for a female-only fecundity table when males should receive zero.}
 }
 \description{
 \code{age_sex_rate()} compiles a table into a vectorised rate function for \code{\link{survival_process}()} or \code{\link{reproduction_process}()}. An uncovered age for a represented sex raises an error in either mode.
+}
+\details{
+Age classes must not overlap within a sex (and stratum). A gap between classes is found when an individual of that age is looked up; a \code{\link{pva_model}()} that uses the table through \code{rate()} rejects gaps, a missing sex and uncovered starting or newborn ages when it is compiled, before any replicate runs.
 }
 \value{
 \code{validate_age_sex_table()} returns the table invisibly. \code{age_sex_rate()} returns a function of \code{(pop, state, context, params)}.
@@ -26,4 +30,9 @@ rates <- data.frame(
 )
 survival <- age_sex_rate(rates, "p_surv")
 survival(pva_population(sex = c("F", "F", "M"), age = c(0, 5, 2)), NULL, NULL, NULL)
+
+# the same idea in the shorthand an ecologist would type into a spreadsheet
+shorthand <- data.frame(age = c("0", "1-2", "3+"), sex = "All", p_surv = c(0.5, 0.8, 0.9))
+age_sex_rate(shorthand, "p_surv")(pva_population(sex = c("F", "M"), age = c(2, 7)),
+                                  NULL, NULL, NULL)
 }

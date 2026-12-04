@@ -97,7 +97,7 @@ pva_population <- function(
   population <- c(
     list(
       id = seq_len(n),
-      sex = as.character(sex),
+      sex = .normalize_sex(sex),
       age = .whole_field(recycle(age, "age"), "age"),
       alive = rep(TRUE, n),
       mother_id = .whole_field(recycle(mother_id, "mother_id"), "mother_id"),
@@ -112,6 +112,7 @@ pva_population <- function(
 
 .as_population <- function(population) {
   if (is.data.frame(population)) {
+    if ("sex" %in% names(population)) population$sex <- .normalize_sex(population$sex)
     population <- as.list(population)
     population <- lapply(population, function(column) {
       if (is.factor(column)) as.character(column) else column
@@ -401,7 +402,7 @@ add_individuals <- function(
   new <- c(
     list(
       id = seq.int(state$next_id, length.out = n),
-      sex = as.character(sex),
+      sex = .normalize_sex(sex),
       age = .whole_field(recycle(age, "age"), "age"),
       alive = rep(TRUE, n),
       mother_id = .whole_field(recycle(mother_id, "mother_id"), "mother_id"),

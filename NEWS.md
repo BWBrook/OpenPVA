@@ -1,5 +1,78 @@
 # OpenPVA news
 
+## OpenPVA 2.4.0
+
+- Model authoring from separated inputs: `pva_model()` holds a parameter list
+  or parameter-evidence table (extra columns such as `unit` and `source` are
+  kept), one or more vital-rate tables, the initial population (a cohort-count
+  table, a founder table, a population or a function) and typed defaults for
+  custom individual fields. Fifteen pipeable builders add the ordered
+  lifecycle: `step_environment()`, `step_catastrophe()`, `step_survival()`
+  (ordinary or staged), `step_age()`, `step_pairing()`, `step_mating()`,
+  `step_reproduction()`, `step_dispersal()`, `step_survey()`, `step_remove()`,
+  `step_ceiling()`, `step_introduce()`, `step_assign()`, `step_census()` and
+  `step_process()`, which inserts any native or custom `pva_process()` (or a
+  `function(params)` returning one) at an exact position. Every step takes
+  `enabled` (a compile-time switch) and `when` (an interval schedule).
+  Declare parameters read indirectly by a callback or factory with `uses`.
+  Factories run once per enabled step and must be deterministic. Skipped
+  surveys emit `survey_skip`. Skipped catastrophes reset their flag.
+- One-sided formulas replace routine callbacks: `~ rate("p_surv")`,
+  `~ age >= maturity`, `~ if (observed < trigger) release_size else 0`.
+  `compile_scenario()` resolves each formula once against the model's
+  parameters, population fields, globals, `time`, `dt`, `n_steps`, `N`,
+  `rate("<column>")` lookups and a fixed list of pure functions, and rewrites
+  it into an ordinary closure bound to the package namespace, with the
+  process's `requires` derived from what it reads. Nothing is evaluated per
+  interval beyond that closure, and nothing is captured from the workspace.
+  The result is a standard `pva_scenario`. Compilation always checks the
+  process plan and records the default execution mode (`"strict"` or `"fast"`).
+  `env_ar1()`, `env_trend()`, `spatial_correlation()`, the litter,
+  offspring-sex and mate helpers and `survey_quota()` accept formulas for
+  their own arguments inside a step.
+- Fail-fast diagnostics at compile time, before any random number is drawn:
+  unknown or misspelled symbols (with a suggestion), names shared between
+  parameters, fields, globals and reserved words, impure code in a formula,
+  rate tables with overlapping or missing age classes, a missing sex or a
+  probability outside [0, 1], invalid cohort counts, untyped field defaults,
+  a step that reads a global written only by a disabled step, a
+  `survey_quota()` before its survey, unknown overrides and overrides that
+  cannot affect the scenario. Unused base parameters are reported by the
+  audit, not rejected.
+- `run_pva_ensemble()` accepts a `pva_model` as `build` (design columns
+  override parameters by name; `NA` leaves the base value) or a named list of
+  models selected by a `model` column for structural comparisons, validates
+  every design row before drawing a seed, and takes `seed_by = TRUE` to pair
+  all rows on one seed. A declared parameter can also be a seed-block column,
+  `label` or `scenario`. Each cache entry tracks its own selected model.
+- Audit: `describe_model()` and `describe_parameters()` report cohorts,
+  fields, each step's formulas with the values bound into them, and for every
+  parameter its base and effective value, consuming steps, status and evidence
+  columns. Base and effective values retain matrix cells and dimnames.
+  The optional `life_table_metrics()` check projects the authored rates. `describe_lifecycle()`, `format_lifecycle()` and `plot()` accept a
+  `pva_model`; the text summary lists authored formulas.
+- Native API additions, all backwards compatible: `pva_process(role = )`, with
+  every built-in constructor declaring its role on the process object, so
+  `describe_lifecycle()` reads a stored role instead of re-deriving one. Each
+  constructor declares the role 2.3.0 displayed for that process, so lifecycle
+  tables and diagrams of existing native models are unchanged; `age_sex_rate()` and `validate_age_sex_table()` accept
+  an `age` column written as `"0"`, `"1-2"` or `"3+"`, `sex = "All"` and
+  stratifying columns through `by`; `introduction_process(fields = )` and
+  `reproduction_process(newborn_fields = )` accept plain named lists;
+  `census_process(metrics = )` accepts a named list of conditions and values;
+  `cohort_population()` expands cohort counts into a population.
+- Documentation: new `vignette("cookbook", package = "OpenPVA")`, a
+  model-building guide that uses tables and ordered steps only; README
+  quickstart rewritten around `pva_model()`; the grizzly blurb corrected
+  (mating, harvest and birth share one interval); four missing `requires`
+  declarations added to the seasonal-herd example in `vignette("rosetta")`;
+  the workflow vignette runs 20 replicates per scenario instead of 40 to keep
+  the three vignettes inside CRAN's build time.
+- *Development provenance:* this release was implemented and verified by
+  Anthropic Claude (Claude Fable 5.2, running in Claude Code) working
+  autonomously to a charter set by Barry W. Brook, on top of the unchanged
+  `2.3.0` simulation core.
+
 ## OpenPVA 2.3.0
 
 - Visual lifecycle translation and inspection: `describe_lifecycle()` audits any

@@ -48,6 +48,51 @@
   invisible(value)
 }
 
+.constant_fields <- function(values, label, newborn = FALSE) {
+  plain <- vapply(values, function(value) {
+    is.atomic(value) && !is.null(value) && is.null(attributes(value)) && length(value) >= 1L
+  }, logical(1))
+  if (!length(values) && newborn) {
+    return(function(mothers, fathers, pop, state, context, params) list())
+  }
+  if (is.null(names(values)) || any(!nzchar(names(values))) || anyDuplicated(names(values)) ||
+      !all(plain)) {
+    .stop(label, " must be a function or a uniquely named list of plain values")
+  }
+  if (newborn) {
+    if (any(lengths(values) != 1L)) {
+      .stop(label, " given as a list must hold one value per field")
+    }
+    return(structure(function(mothers, fathers, pop, state, context, params) values,
+                     pva_newborn_fields = values))
+  }
+  if (!all(c("sex", "age") %in% names(values))) {
+    .stop(label, " given as a list must include sex and age")
+  }
+  function(n, state, context, params) lapply(values, rep_len, n)
+}
+
+.census_metrics <- function(metrics) {
+  labels <- names(metrics)
+  if (!length(metrics) || is.null(labels) || any(!nzchar(labels)) || anyDuplicated(labels) ||
+      !all(vapply(metrics, is.function, logical(1)))) {
+    .stop("metrics given as a list must be uniquely named functions of (pop, state, context, params)")
+  }
+  function(pop, state, context, params) {
+    out <- numeric(length(metrics))
+    for (i in seq_along(metrics)) {
+      value <- metrics[[i]](pop, state, context, params)
+      if (is.logical(value) && !anyNA(value)) value <- sum(value)
+      if (!is.numeric(value) || length(value) != 1L) {
+        .stop("census metric ", labels[[i]], " must be one number, or a logical vector to count")
+      }
+      out[[i]] <- value
+    }
+    names(out) <- labels
+    out
+  }
+}
+
 age_process <- function(name = "age", increment = 1L) {
   increment <- .as_count(increment, "increment", minimum = 1)
   pva_process(
@@ -59,7 +104,8 @@ age_process <- function(name = "age", increment = 1L) {
     params = list(increment = increment),
     requires = "population.age",
     writes = "population.age",
-    description = "Advance the age of every living individual."
+    description = "Advance the age of every living individual.",
+    role = .default_role("demography")
   )
 }
 
@@ -98,21 +144,26 @@ survival_process <- function(
     ),
     requires = unique(c("population.alive", requires)),
     writes = "population.alive",
-    description = "Independent Bernoulli survival of eligible individuals."
+    description = "Independent Bernoulli survival of eligible individuals.",
+    role = .default_role("demography")
   )
 }
 
 litter_poisson <- function(mean) {
+  if (.any_authored(mean)) return(.deferred("litter_poisson", list(mean = mean)))
   mean <- .rate_function(mean, "mean")
-  function(mothers, pop, state, context, params) {
+  .helper_fn(function(mothers, pop, state, context, params) {
     expected <- .per_individual(
       mean(pop, state, context, params), length(pop$id), "litter mean", 0
     )
     stats::rpois(length(mothers), expected[mothers])
-  }
+  }, "mean")
 }
 
 litter_binomial <- function(size, mean, min_size = 0L) {
+  if (.any_authored(size, mean, min_size)) {
+    return(.deferred("litter_binomial", list(size = size, mean = mean, min_size = min_size)))
+  }
   size <- .as_count(size, "size", minimum = 1)
   min_size <- .as_count(min_size, "min_size")
   if (min_size > size) {
@@ -122,7 +173,7 @@ litter_binomial <- function(size, mean, min_size = 0L) {
     .per_individual(mean, 1L, "litter mean", min_size, size)
   }
   mean <- .rate_function(mean, "mean")
-  function(mothers, pop, state, context, params) {
+  .helper_fn(function(mothers, pop, state, context, params) {
     expected <- .per_individual(
       mean(pop, state, context, params), length(pop$id), "litter mean", 0
     )[mothers]
@@ -134,10 +185,13 @@ litter_binomial <- function(size, mean, min_size = 0L) {
     }
     min_size + stats::rbinom(length(mothers), size - min_size,
                              (expected - min_size) / (size - min_size))
-  }
+  }, "mean")
 }
 
 litter_categorical <- function(sizes, probabilities) {
+  if (.any_authored(sizes, probabilities)) {
+    return(.deferred("litter_categorical", list(sizes = sizes, probabilities = probabilities)))
+  }
   if (!is.numeric(sizes) || !length(sizes) || any(!is.finite(sizes)) ||
       any(sizes < 0 | sizes > .Machine$integer.max) ||
       any(sizes != floor(sizes)) || anyDuplicated(sizes)) {
@@ -160,11 +214,11 @@ litter_categorical <- function(sizes, probabilities) {
   }
   if (!is.function(probabilities)) {
     check(probabilities)
-    return(function(mothers, pop, state, context, params) {
+    return(.helper_fn(function(mothers, pop, state, context, params) {
       sizes[sample.int(length(sizes), length(mothers), replace = TRUE, prob = probabilities)]
-    })
+    }))
   }
-  function(mothers, pop, state, context, params) {
+  .helper_fn(function(mothers, pop, state, context, params) {
     p <- probabilities(pop, state, context, params)
     totals <- check(p, length(pop$id))
     if (!is.matrix(p)) {
@@ -178,32 +232,36 @@ litter_categorical <- function(sizes, probabilities) {
       category <- category + (draw >= cumulative)
     }
     sizes[category]
-  }
+  }, "probabilities")
 }
 
 offspring_sex_bernoulli <- function(female_probability = 0.5) {
+  if (.any_authored(female_probability)) {
+    return(.deferred("offspring_sex_bernoulli", list(female_probability = female_probability)))
+  }
   if (is.function(female_probability)) {
-    return(function(mothers, pop, state, context, params) {
+    return(.helper_fn(function(mothers, pop, state, context, params) {
       p <- female_probability(pop, state, context, params)
       if (!is.null(dim(p))) .stop("female_probability must return a scalar or vector")
       p <- .per_individual(p, length(pop$id), "female_probability", 0, 1)
       ifelse(stats::runif(length(mothers)) < p[mothers], "F", "M")
-    })
+    }, "female_probability"))
   }
   if (!is.numeric(female_probability) || length(female_probability) != 1L ||
       is.na(female_probability) || female_probability < 0 || female_probability > 1) {
     .stop("female_probability must be one number in [0, 1]")
   }
-  function(mothers, pop, state, context, params) {
+  .helper_fn(function(mothers, pop, state, context, params) {
     ifelse(stats::runif(length(mothers)) < female_probability, "F", "M")
-  }
+  })
 }
 
 mate_random <- function(eligible) {
+  if (.any_authored(eligible)) return(.deferred("mate_random", list(eligible = eligible)))
   if (!is.function(eligible)) {
     .stop("eligible must be a function of (pop, state, context, params)")
   }
-  function(pop, state, context, params) {
+  .helper_fn(function(pop, state, context, params) {
     n <- length(pop$id)
     males <- .eligible_rows(eligible, pop, state, context, params)
     males <- males[pop$sex[males] == "M"]
@@ -211,7 +269,7 @@ mate_random <- function(eligible) {
       return(rep(NA_integer_, n))
     }
     males[sample.int(length(males), n, replace = TRUE)]
-  }
+  }, "eligible")
 }
 
 mate_from_field <- function(field = "mate_id", stale = c("error", "unpaired")) {
@@ -237,7 +295,7 @@ mate_from_field <- function(field = "mate_id", stale = c("error", "unpaired")) {
     rows
   }
   attr(lookup, "mate_field") <- field
-  lookup
+  .helper_fn(lookup)
 }
 
 reproduction_process <- function(
@@ -253,6 +311,10 @@ reproduction_process <- function(
     requires = character(),
     params = list()) {
   breeding_probability <- .rate_function(breeding_probability, "breeding_probability")
+  if (is.list(newborn_fields)) {
+    if (!length(newborn_field_names)) newborn_field_names <- names(newborn_fields)
+    newborn_fields <- .constant_fields(newborn_fields, "newborn_fields", newborn = TRUE)
+  }
   if (!is.function(litter_size)) {
     .stop("litter_size must be a function, for example litter_poisson()")
   }
@@ -383,7 +445,8 @@ reproduction_process <- function(
                         attr(mate, "mate_requires", exact = TRUE), requires)),
     writes = character(),
     creates = c("sex", "age", "mother_id", "father_id", newborn_field_names, inherit),
-    description = "Bernoulli breeding, a modeller-chosen litter distribution and explicit offspring sex."
+    description = "Bernoulli breeding, a modeller-chosen litter distribution and explicit offspring sex.",
+    role = .default_role("demography")
   )
 }
 
@@ -392,6 +455,7 @@ census_process <- function(
     name = "census",
     requires = character(),
     params = list()) {
+  if (is.list(metrics)) metrics <- .census_metrics(metrics)
   .check_optional_function(metrics, "metrics")
   if (is.null(metrics)) {
     metrics <- function(pop, state, context, params) {
@@ -412,7 +476,8 @@ census_process <- function(
     },
     params = list(metrics = metrics, user = params),
     requires = unique(c("population.sex", "population.alive", requires)),
-    description = "Non-mutating census; its position in the lifecycle defines what it observes."
+    description = "Non-mutating census; its position in the lifecycle defines what it observes.",
+    role = .default_role("census")
   )
 }
 
@@ -488,6 +553,7 @@ staged_survival_process <- function(
     ),
     requires = unique(c("population.alive", if (stage == "post") path, requires)),
     writes = c("population.alive", path),
-    description = "One stage of an interval's survival split around a mid-interval event."
+    description = "One stage of an interval's survival split around a mid-interval event.",
+    role = .default_role("demography")
   )
 }

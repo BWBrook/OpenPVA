@@ -37,6 +37,8 @@ if (!all(ok)) {
 }
 
 pkg_name <- structure("OpenPVA", path = normalizePath(".", mustWork = TRUE))
+# litedown starts R in the output directory. Carry the resolved library paths into that session.
+Sys.setenv(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep))
 litedown::pkg_site(name = pkg_name, output = out_dir)
 
 # Remove build-only source files so out_dir holds deployable static assets only.

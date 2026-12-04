@@ -1,6 +1,6 @@
 Package: OpenPVA
 Title: Composable Individual-Based Population Viability Analysis
-Version: 2.3.0
+Version: 2.4.0
 Authors@R: 
     person("Barry W.", "Brook", email = "barry.brook@utas.edu.au",
            role = c("aut", "cre", "cph"))
@@ -17,6 +17,10 @@ Description: An execution engine for individual-based population viability
     variation, catastrophes, density feedback and inbreeding depression.
     Optional neutral loci are dropped through the simulated pedigree to
     report heterozygosity, allelic retention and founder representation.
+    A model-authoring layer keeps parameter, vital-rate and cohort tables
+    apart from an ordered pipeline of lifecycle steps written as one-sided
+    formulas, which are checked and compiled once into the same process
+    objects, with audits of where every parameter is used.
     Ensemble helpers separate structural and parametric designs from Monte
     Carlo replicates and report viability summaries with Monte Carlo
     standard errors, and base-graphics plot methods display lifecycle flow
