@@ -333,7 +333,8 @@ cull <- removal_process(
   count = survey_quota(function(obs, state, context, params) {
     max(0L, round(obs$count / 0.7) - 30L)
   }, on_skip = 0L),
-  weights = function(pop, ...) ifelse(pop$sex == "M", 3, 1)
+  weights = function(pop, ...) ifelse(pop$sex == "M", 3, 1),
+  requires = "population.sex"
 )
 untreated <- function(pop, state, context, params) {
   pop$sex == "F" & pop$age >= 4L & pop$treated_until <= context$time
@@ -341,7 +342,8 @@ untreated <- function(pop, state, context, params) {
 dart <- assign_process(
   "treated_until", function(rows, pop, state, context, params) context$time + 4L,
   count = function(state, context, params) 3L * autumn(state, context, params),
-  eligible = untreated, event = "contracepted"
+  eligible = untreated, event = "contracepted",
+  requires = c("population.sex", "population.age")
 )
 ```
 
@@ -354,7 +356,7 @@ rut <- mating_process(
   when = autumn, male_capacity = 5L, weights = function(pop, ...) pop$age,
   eligible = function(pop, state, context, params) {
     (pop$sex == "M" & pop$age >= 4L) | untreated(pop, state, context, params)
-  }
+  }, requires = c("population.age", "population.treated_until")
 )
 fawn <- reproduction_process(
   function(pop, state, context, params) 0.9 * !autumn(state, context, params),
@@ -373,7 +375,8 @@ herd <- scenario_spec(
     pedigree = TRUE, mate_field = "mate_id"
   ),
   processes = list(survey, cull, dart, rut,
-    survival_process(function(pop, ...) ifelse(pop$sex == "M", 0.85, 0.93)),
+    survival_process(function(pop, ...) ifelse(pop$sex == "M", 0.85, 0.93),
+                     requires = "population.sex"),
     fawn, clear_sires, age_process(), census_process()),
   initial_census = census_process()
 )

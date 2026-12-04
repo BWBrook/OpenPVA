@@ -3,6 +3,10 @@
 
 mate_min_kinship <- function(eligible = NULL, max_kinship = Inf, ties = c("random", "id"),
                              by = NULL) {
+  if (.any_authored(eligible, max_kinship, by)) {
+    return(.deferred("mate_min_kinship",
+                     list(eligible = eligible, max_kinship = max_kinship, ties = ties, by = by)))
+  }
   .check_optional_function(eligible, "eligible")
   limit <- .kinship_limit(max_kinship)
   ties <- match.arg(ties)
@@ -37,7 +41,7 @@ mate_min_kinship <- function(eligible = NULL, max_kinship = Inf, ties = c("rando
     out
   }
   attr(chooser, "mate_requires") <- requirement
-  chooser
+  .helper_fn(chooser, "eligible")
 }
 
 .mating_group_requirement <- function(by) {

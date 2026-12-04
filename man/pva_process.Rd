@@ -14,7 +14,8 @@ pva_process(
   requires = character(),
   writes = character(),
   creates = NULL,
-  description = NULL
+  description = NULL,
+  role = NULL
 )
 
 pva_result(state, events = NULL, census = NULL)
@@ -46,6 +47,7 @@ execute_processes(
 \item{writes}{State paths the process may change. Writing \code{population.alive} is how a process records deaths or removals.}
 \item{creates}{For a process that adds individuals: the population fields it initialises. Must include \code{sex} and \code{age} and cover every non-core field.}
 \item{description}{Optional one-line description.}
+\item{role}{Optional ecological role shown by \code{\link{describe_lifecycle}()} and its diagrams: \code{"environment"}, \code{"demography"}, \code{"spatial"}, \code{"management"}, \code{"survey"}, \code{"census"} or \code{"custom"}. A role given here is used as stated, ahead of the role inferred from the process name and effects. Each built-in constructor stores a role on the process it returns: the one its name and effects indicate, which is the role earlier versions displayed, or failing that the constructor's own.}
 \item{state}{A \code{pva_state}.}
 \item{events}{\code{NULL} or events from \code{pva_events()}.}
 \item{census}{\code{NULL} or a named numeric vector of census metrics.}

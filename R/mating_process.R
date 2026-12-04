@@ -113,6 +113,7 @@ mating_process <- function(
     params = list(eligible = eligible, capacity = capacity, weights = weights, by = by,
                   field = field, when = visit, clear = clear, user = params),
     requires = unique(c("population.sex", path, group_path, requires)), writes = path,
-    description = "Record seasonal sires subject to relative male weights, capacity and mating groups."
+    description = "Record seasonal sires subject to relative male weights, capacity and mating groups.",
+    role = .default_role("demography")
   )
 }

@@ -14,6 +14,16 @@
        identical(utils::removeSource(process$run), utils::removeSource(.run_survey)))) {
     return("survey")
   }
+  if (!is.null(process$role)) {
+    return(process$role)
+  }
+  .infer_role(process)
+}
+
+.default_role <- function(role) structure(role, class = "pva_default_role")
+
+# The role suggested by a process's name, description and declared effects.
+.infer_role <- function(process) {
   nm <- tolower(process$name)
   desc <- tolower(if (is.null(process$description)) "" else process$description)
   writes <- process$writes
@@ -66,6 +76,15 @@
     return(list(already = x))
   }
   state_source <- "supplied"
+  authoring <- NULL
+  if (inherits(x, "pva_model")) {
+    compiled <- .compile_model(x)
+    x <- .model_scenario(compiled, 1L, NULL, NULL, "strict")
+    x$n_runs <- NA_integer_
+    if (is.null(state)) state <- compiled$state
+    if (!inherits(state, "pva_state")) state <- pva_state(state)
+    state_source <- "initial"
+  }
   if (inherits(x, "pva_run")) {
     if (is.null(state) && length(x$states)) {
       state <- x$states[[1L]]
@@ -82,11 +101,12 @@
     meta$has_initial_census <- !is.null(x$initial_census)
     processes <- x$processes
     initial <- x$initial_census
+    authoring <- x$authoring$steps
   } else if (is.list(x)) {
     processes <- validate_processes(x)
     initial <- NULL
   } else {
-    .stop("x must be a pva_scenario, pva_run, pva_lifecycle, or list of pva_process objects")
+    .stop("x must be a pva_model, pva_scenario, pva_run, pva_lifecycle, or list of pva_process objects")
   }
 
   if (!is.null(state)) {
@@ -101,7 +121,7 @@
     )
   }
 
-  list(processes = processes, initial = initial, meta = meta)
+  list(processes = processes, initial = initial, meta = meta, authoring = authoring)
 }
 
 .lifecycle_edges <- function(processes) {
@@ -220,6 +240,12 @@ describe_lifecycle <- function(x, state = NULL) {
   class(out) <- c("pva_lifecycle", "data.frame")
   attr(out, "edges") <- .lifecycle_edges(processes)
   attr(out, "metadata") <- meta
+  if (is.data.frame(extracted$authoring) && nrow(extracted$authoring) == length(processes)) {
+    authored <- extracted$authoring
+    authored$step <- seq_len(nrow(authored))
+    rownames(authored) <- NULL
+    attr(out, "authoring") <- authored[c("step", "name", "type", "when", "equations", "parameters")]
+  }
   out
 }
 
@@ -228,6 +254,7 @@ describe_lifecycle <- function(x, state = NULL) {
   if (is.data.frame(out)) {
     attr(out, "edges") <- NULL
     attr(out, "metadata") <- NULL
+    attr(out, "authoring") <- NULL
     class(out) <- setdiff(class(out), "pva_lifecycle")
   }
   out
@@ -276,6 +303,18 @@ print.pva_lifecycle <- function(x, ...) {
       sprintf("%s -> %s (%s)%s", edges$from_name[[i]], edges$to_name[[i]], edges$field[[i]], tag)
     }, character(1))
     cat(sprintf("Data flows (%d): %s\n", nrow(edges), paste(flow_txt, collapse = "; ")))
+  }
+  authoring <- attr(x, "authoring")
+  if (is.data.frame(authoring)) {
+    shown <- authoring[nzchar(authoring$equations) | authoring$when != "every interval", , drop = FALSE]
+    if (nrow(shown)) {
+      cat("Authored steps:\n")
+      for (i in seq_len(nrow(shown))) {
+        cat(sprintf("  %d. %s: %s%s\n", shown$step[[i]], shown$name[[i]], shown$equations[[i]],
+                    if (shown$when[[i]] != "every interval") paste0(" {when = ", shown$when[[i]], "}") else ""))
+        if (nzchar(shown$parameters[[i]])) cat(sprintf("       with %s\n", shown$parameters[[i]]))
+      }
+    }
   }
   invisible(x)
 }
@@ -776,6 +815,11 @@ plot.pva_lifecycle <- function(x, show_flows = TRUE, main = NULL, ...) {
 }
 
 plot.pva_scenario <- function(x, state = NULL, show_flows = TRUE, main = NULL, ...) {
+  lc <- describe_lifecycle(x, state = state)
+  plot.pva_lifecycle(lc, show_flows = show_flows, main = main, ...)
+}
+
+plot.pva_model <- function(x, state = NULL, show_flows = TRUE, main = NULL, ...) {
   lc <- describe_lifecycle(x, state = state)
   plot.pva_lifecycle(lc, show_flows = show_flows, main = main, ...)
 }

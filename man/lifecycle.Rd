@@ -4,6 +4,7 @@
 \alias{describe_lifecycle}
 \alias{format_lifecycle}
 \alias{plot.pva_scenario}
+\alias{plot.pva_model}
 \alias{plot.pva_lifecycle}
 \title{Inspect and diagram a model lifecycle}
 \usage{
@@ -19,10 +20,12 @@ format_lifecycle(x, format = c("text", "mermaid", "dot"), state = NULL)
   ...
 )
 
+\method{plot}{pva_model}(x, state = NULL, show_flows = TRUE, main = NULL, ...)
+
 \method{plot}{pva_lifecycle}(x, show_flows = TRUE, main = NULL, ...)
 }
 \arguments{
-\item{x}{A \code{pva_scenario} from \code{\link{scenario_spec}()}, a \code{pva_run} from \code{\link{run_scenario}()}, a \code{pva_lifecycle} from \code{describe_lifecycle()}, or an ordered list of \code{\link{pva_process}()} objects.}
+\item{x}{A \code{\link{pva_model}()}, a \code{pva_scenario} from \code{\link{scenario_spec}()} or \code{\link{compile_scenario}()}, a \code{pva_run} from \code{\link{run_scenario}()}, a \code{pva_lifecycle} from \code{describe_lifecycle()}, or an ordered list of \code{\link{pva_process}()} objects.}
 \item{state}{Optional \code{\link{pva_state}()} object used to annotate the summary and diagram with starting abundance, pedigree tracking, neutral loci and \code{mate_field} without invoking \code{init_fun()}.}
 \item{format}{Output format for \code{format_lifecycle()}: \code{"text"} for a console summary, \code{"mermaid"} for a Mermaid flowchart or \code{"dot"} for Graphviz DOT.}
 \item{show_flows}{Whether to draw dashed inter-process data-flow arcs inferred from declared \code{writes} and \code{requires} fields. \code{TRUE} (the default) suppresses broadcast \code{population.age} fans when three or more steps read age; use \code{"all"} to draw every arc or \code{FALSE} to omit arcs.}
@@ -33,14 +36,16 @@ format_lifecycle(x, format = c("text", "mermaid", "dot"), state = NULL)
 Translate any OpenPVA process list, scenario or run into an ordered audit table, a base-graphics node-and-edge lifecycle flow diagram or a Mermaid/Graphviz specification. Inspection draws no random numbers.
 }
 \details{
-\code{describe_lifecycle()} classifies each process into an ecological role (\code{environment}, \code{demography}, \code{spatial}, \code{management}, \code{survey}, \code{census} or \code{custom}) and infers inter-process data flows from declared \code{writes} and \code{requires} paths. A field required before it is written later in the same interval is recorded as a \code{carryover} dependency for the next interval.
+\code{describe_lifecycle()} classifies each process into an ecological role (\code{environment}, \code{demography}, \code{spatial}, \code{management}, \code{survey}, \code{census} or \code{custom}) and infers inter-process data flows from declared \code{writes} and \code{requires} paths. A field required before it is written later in the same interval is recorded as a \code{carryover} dependency for the next interval. A role stored on a process is used as given. \code{pva_process(role = )} sets one explicitly. A built-in constructor stores the role its process name and declared effects indicate, so a \code{survival_process()} named \code{"autumn_harvest"} is shown under management as in earlier versions, and falls back to the constructor's own role when they indicate none. A process with no stored role is classified from its name and declared effects each time it is inspected.
+
+A \code{pva_model} is compiled with its base parameters and described with its own initial state. For a model, or a scenario or run compiled from one, the result also carries an \code{"authoring"} attribute with each step's formulas and the parameter values bound into them, and the text summary lists them under "Authored steps". Mermaid, DOT and diagram output are the same for authored and hand-written lifecycles.
 
 \code{plot.pva_scenario()} and \code{plot.pva_lifecycle()} render a pure-base-R node-and-edge flow diagram: a single left-to-right row for up to five interval processes, or a two-row clockwise cycle for six or more processes, with dashed data-flow arcs and an interval-return loop.
 
 \code{format_lifecycle()} returns a single character string ready to paste into Markdown/Quarto (\code{"mermaid"}), Graphviz (\code{"dot"}) or plain-text reports (\code{"text"}).
 }
 \value{
-\code{describe_lifecycle()} returns a data frame of class \code{pva_lifecycle} with one row per ordered step and \code{"edges"} and \code{"metadata"} attributes. \code{format_lifecycle()} returns a length-one character string. \code{plot.pva_scenario()} and \code{plot.pva_lifecycle()} return the \code{pva_lifecycle} object invisibly.
+\code{describe_lifecycle()} returns a data frame of class \code{pva_lifecycle} with one row per ordered step and \code{"edges"} and \code{"metadata"} attributes. \code{format_lifecycle()} returns a length-one character string. The \code{plot()} methods return the \code{pva_lifecycle} object invisibly.
 }
 \examples{
 scenario <- scenario_spec(

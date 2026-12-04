@@ -86,7 +86,8 @@ dispersal_process <- function(
     ),
     requires = unique(c(paste0("population.", field), attr(count, "requires", exact = TRUE), requires)),
     writes = paste0("population.", field),
-    description = "Move eligible individuals among discrete patches."
+    description = "Move eligible individuals among discrete patches.",
+    role = .default_role("spatial")
   )
 }
 

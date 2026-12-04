@@ -71,7 +71,7 @@ cat(sprintf(
     <dt>Links</dt>
     <dd><a href="https://github.com/BWBrook/OpenPVA">GitHub repository</a><br/>
         <a href="https://github.com/BWBrook/OpenPVA/issues">Report an issue</a><br/>
-        <a href="manual.html">Function reference (62 exports)</a><br/>
+        <a href="manual.html">Function reference (82 exports)</a><br/>
         <a href="articles.html">Vignettes &amp; examples</a></dd>
   </dl>',
   desc$Version

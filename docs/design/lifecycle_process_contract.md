@@ -53,9 +53,20 @@ pva_process(
   params = list(...),
   requires = c("population.age", "globals.weather"),
   writes = "population.alive",
-  creates = NULL
+  creates = NULL,
+  role = NULL
 )
 ```
+
+- `role` is optional display metadata (`environment`, `demography`, `spatial`,
+  `management`, `survey`, `census` or `custom`). Lifecycle inspection uses a
+  role stored on a process as given and infers one only for a process that
+  stores none. A role passed to `pva_process()` is stored as stated. A
+  built-in constructor stores the role its process name and declared effects
+  indicate, which keeps lifecycle output on 2.3.0 models unchanged (a
+  `survival_process()` named `"autumn_harvest"` stays under management), and
+  falls back to the constructor's own role when they indicate none. It has no
+  effect on execution.
 
 - `requires` and `writes` are state paths, `population.<field>` or
   `globals.<name>`.
@@ -217,6 +228,24 @@ demography. Observation alone advances only the survey substream.
 
 `run_scenario(keep = ...)` chooses what a run returns: `census`, `events`,
 `accounting`, final `state` and the full `ledger`. The default retains census, events and accounting. Retention never changes what is computed.
+
+## Authored models
+
+`pva_model()` and the `step_*()` builders are a front-end to this contract, not
+a second engine. `compile_scenario()` calls the same constructors a hand-written
+model calls and returns a `scenario_spec()`. One-sided formulas are resolved
+once, at compile time, against the model's parameters, population fields,
+globals, the context scalars `time`, `dt`, `n_steps` and `N`, and its rate
+tables, and are rewritten into closures of the documented callback signatures
+with parameter values written in. Those closures belong to the package
+namespace (or a child of it that holds only rate-table lookups), so they
+capture nothing from the caller's workspace, and each process's `requires` is
+the set of paths its formulas read. A step with a `when` schedule keeps its
+process's parameters and metadata and returns the state untouched, with no
+events, in the intervals it skips; surveys and mating use their own `when`.
+The tests in `tests/testthat/test-model-oracles.R` hold authored models
+bit-identical to hand-written ones in census, events, accounting, final states
+and ledgers.
 
 ## Precedents and design inference
 

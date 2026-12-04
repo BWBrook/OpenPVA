@@ -13,7 +13,8 @@ pva_process <- function(
     requires = character(),
     writes = character(),
     creates = NULL,
-    description = NULL) {
+    description = NULL,
+    role = NULL) {
   process <- list(
     name = name,
     run = run,
@@ -23,7 +24,16 @@ pva_process <- function(
     creates = creates,
     description = description
   )
-  .validate_process(process)
+  default <- inherits(role, "pva_default_role")
+  if (!is.null(role) && !default) process$role <- role
+  process <- .validate_process(process)
+  if (default) {
+    # A built-in constructor: keep the role its name and effects have always
+    # been shown under, and fall back to the constructor's own role.
+    inferred <- if (identical(unclass(role), "survey")) "survey" else .infer_role(process)
+    process$role <- if (identical(inferred, "custom")) unclass(role) else inferred
+  }
+  process
 }
 
 .validate_process <- function(process) {
@@ -64,6 +74,10 @@ pva_process <- function(
   }
   if (!is.null(process$description) && !.is_name(process$description)) {
     .stop(label, " description must be NULL or one character value")
+  }
+  if (!is.null(process$role) &&
+      !(.is_name(process$role) && process$role %in% names(.lifecycle_roles))) {
+    .stop(label, " role must be NULL or one of: ", paste(names(.lifecycle_roles), collapse = ", "))
   }
   class(process) <- "pva_process"
   process
@@ -134,16 +148,18 @@ validate_processes <- function(processes, state = NULL) {
   invisible(processes)
 }
 
+.is_survey_process <- function(p) {
+  # Serialisation can replace nested source-reference environments on workers.
+  identical(environment(p$run), environment(.run_survey)) &&
+    (identical(p$run, .run_survey) ||
+     identical(utils::removeSource(p$run), utils::removeSource(.run_survey)))
+}
+
 .prepare_execution <- function(processes) {
   processes <- lapply(processes, .validate_process)
   names_in_order <- vapply(processes, `[[`, character(1), "name")
   occurrence <- stats::ave(seq_along(names_in_order), names_in_order, FUN = seq_along)
-  survey <- vapply(processes, function(p) {
-    # Serialisation can replace nested source-reference environments on workers.
-    identical(environment(p$run), environment(.run_survey)) &&
-      (identical(p$run, .run_survey) ||
-       identical(utils::removeSource(p$run), utils::removeSource(.run_survey)))
-  }, logical(1))
+  survey <- vapply(processes, .is_survey_process, logical(1))
   sire_lookup <- vapply(processes, function(p) {
     !is.null(p$params$mate_field) && is.function(p$params$newborn_fields)
   }, logical(1))
@@ -176,7 +192,8 @@ validate_processes <- function(processes, state = NULL) {
     sire_lookup = sire_lookup,
     snapshot_sires = snapshot_sires,
     closed_proxy = any(vapply(processes, function(p) {
-      identical(p$run, .update_inbreeding_proxy) && is.null(p$params$migration)
+      (identical(p$run, .update_inbreeding_proxy) || isTRUE(attr(p$run, "inbreeding_proxy"))) &&
+        is.null(p$params$migration)
     }, logical(1))),
     population_writes = lapply(processes, function(process) {
       strip(process$writes, "population.")

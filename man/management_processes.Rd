@@ -94,8 +94,8 @@ mating_process(
 \item{params}{Named list of modeller parameters, passed unchanged to every supplied function as \code{params}.}
 \item{weights}{Optional function of \code{(pop, state, context, params)} returning a finite non-negative weight for each living individual, or a scalar. Zero excludes an individual.}
 \item{capacity}{Capacity: one number, or a function of \code{(state, context, params)}. For \code{ceiling_process()} the maximum number of eligible individuals; for \code{pairing_process()} the maximum number of pairs (territories).}
-\item{fields}{Function of \code{(n, state, context, params)} returning a named list with \code{sex}, \code{age} and every non-core field of the \code{n} introduced individuals. Optional \code{mother_id} and \code{father_id} must both be missing when neutral loci are enabled.}
-\item{creates}{Fields that \code{fields} initialises.}
+\item{fields}{Function of \code{(n, state, context, params)} returning a named list with \code{sex}, \code{age} and every non-core field of the \code{n} introduced individuals, or such a list of plain values, each recycled over the introduced individuals (\code{list(sex = c("F", "M"), age = 2L)} releases alternating sexes at age two). Optional \code{mother_id} and \code{father_id} must both be missing when neutral loci are enabled.}
+\item{creates}{Fields that \code{fields} initialises. The names of a \code{fields} list are added automatically.}
 \item{source}{Label stored with the introduction event.}
 \item{field}{Existing model field to assign, or the numeric field receiving mate identifiers.}
 \item{value}{Scalar to assign, or a function of \code{(rows, pop, state, context, params)} returning one value or one per selected row. Integer fields accept whole, representable doubles. An untyped \code{NA} takes the field's type on fields that support missing values.}

@@ -1,10 +1,13 @@
-# Public API (OpenPVA 2.3.0)
+# Public API (OpenPVA 2.4.0)
 
 The help pages under `man/` are the reference; this page is the map. Every
 entry is exported.
 
 | Area | Functions |
 |---|---|
+| Model authoring | `pva_model()`, `cohort_population()`, `compile_scenario()` |
+| Lifecycle steps | `step_environment()`, `step_catastrophe()`, `step_survival()`, `step_age()`, `step_pairing()`, `step_mating()`, `step_reproduction()`, `step_dispersal()`, `step_survey()`, `step_remove()`, `step_ceiling()`, `step_introduce()`, `step_assign()`, `step_census()`, `step_process()` |
+| Model audit | `describe_model()`, `describe_parameters()` |
 | State | `pva_population()`, `pva_state()`, `add_individuals()` |
 | Process contract | `pva_process()`, `pva_result()`, `pva_events()`, `validate_processes()`, `execute_processes()` |
 | Demography | `age_process()`, `survival_process()`, `staged_survival_process()`, `reproduction_process()`, `census_process()` |
@@ -20,7 +23,41 @@ entry is exported.
 | Scenarios | `scenario_spec()`, `run_scenario()` |
 | Summaries and ensembles | `summarise_pva()`, `summarise_trajectory()`, `summarise_accounting()`, `run_pva_ensemble()` |
 | Lifecycle inspection | `describe_lifecycle()`, `format_lifecycle()` (`text`, `mermaid`, `dot`) |
-| Plots and printing (S3 methods) | `plot()` for `pva_run`, `pva_ensemble`, `pva_scenario` and `pva_lifecycle`; `print()` methods; `[` for `pva_ensemble` |
+| Plots and printing (S3 methods) | `plot()` for `pva_run`, `pva_ensemble`, `pva_scenario`, `pva_model` and `pva_lifecycle`; `print()` methods; `[` for `pva_ensemble` |
+
+## Authoring a model
+
+`pva_model(params, rates, init, n_steps, fields, globals, ...)` holds the
+inputs; each `step_*()` appends one step and returns a new model;
+`compile_scenario(model, overrides, n_runs, seed, validation = "strict")`
+checks the process plan and returns a standard `pva_scenario`. Set
+`validation = "fast"` to change its execution default. Step arguments take a constant, a one-sided formula or an R
+callback. A formula may use parameters, population fields, globals written by
+an earlier step (or started in `globals`), `time`, `dt`, `n_steps`, `N`,
+`rate("<column>")` (options `table`, `missing_sex`, `by`) and the pure
+functions listed in `?lifecycle_steps`. Inside `survey_quota()`, `observed`
+and `obs$count` give the survey count. Every step accepts `enabled` and
+`when`. A skipped survey emits `survey_skip` and a skipped catastrophe
+resets its flag to `FALSE`. An enabled `step_process()` factory runs once per
+compilation. For indirect reads in a callback or factory, declare the parameter
+names in `uses`. Use `uses = character()` when it forwards the list unread.
+These callbacks receive all bound parameters. Declared and directly traced
+names govern override checks and the audit. Helpers such as `env_ar1(sd = ~env_sd)` and
+`litter_poisson(~ rate("litter"))` are bound to parameters at compile time.
+`fields` defaults are given to the initial population, newborns and released
+animals unless a step sets or inherits the field. A parameter-evidence table
+may use `type = "character"` to preserve text such as `"001"`. The audit's
+`base` and `value` list columns retain the original types and matrix cells.
+
+Compilation errors name the step and the symbol or value and never move the
+caller's RNG. Overrides must name a parameter and must be able to affect the
+scenario; unused base parameters are only reported, by `describe_parameters()`
+(`status`: `active`, `inactive`, `unused`). `run_pva_ensemble(design, build =
+model)` maps design columns to overrides, including declared parameters named
+`label` or `scenario`. An `NA` cell keeps the base value. A named list such
+as `build = list(a = m1, b = m2)` reserves the `model` column for structural
+selection. Every row compiles before dispatch and each cached result records
+its selected model. `seed_by = TRUE` pairs every row.
 
 ## Outputs of `run_scenario()`
 
@@ -54,7 +91,7 @@ record a visit and the number detected. A missed visit emits `survey_skip`.
 
 ## Composing a species model
 
-Use `mate_random()` for fresh two-sex mating or `mate_from_field()` for a recorded sire. Mating can precede a mortality process in the same interval. Use `mate_from_field(stale = "unpaired")` to treat an absent, unretained sire as unavailable for breeding. With `mate = NULL`, fecundity is female-dominant. A one-sex rate table requires `missing_sex = "zero"` to assign zero when the omitted sex is present. Environment variables evaluate in their listed order, so a shared weather draw can affect several rates.
+Use `mate_random()` for fresh two-sex mating or `mate_from_field()` for a recorded sire. Mating can precede a mortality process in the same interval. Use `mate_from_field(stale = "unpaired")` to treat an absent, unretained sire as unavailable for breeding. With `mate = NULL`, fecundity is female-dominant. A one-sex rate table requires `missing_sex = "zero"` to assign zero when the omitted sex is present. Rate tables may give age classes as `age_min`/`age_max` or as an `age` column (`"0"`, `"1-2"`, `"3+"`), share a row between sexes with `sex = "All"`, and be stratified with `by`. Environment variables evaluate in their listed order, so a shared weather draw can affect several rates.
 
 For seasonal or patch-local weighted polygyny, use `mating_process()` before
 mortality. Set `pva_state(mate_field = "mate_id")` to retain a departed sire
@@ -103,7 +140,7 @@ For correlated environments, supply `env_ar1()` to `environment_process()`. Name
 
 `plot(run)` draws the median with 50% and 90% trajectory ribbons. `plot(run, type = "risk")` gives cumulative first-passage risk with stepwise Wilson limits. The accounting view shows entries and losses and flags intervals with inconsistent receipts or negative cohort stocks. `plot(ensemble)` contrasts design rows and `print(ensemble)` gives the simulation count and root seed. Each plot returns its table invisibly. Use `abline()` or `legend()` in the active panel, or `plot(other_run, add = TRUE)` to overlay a run on the same axes.
 
-`run_pva_ensemble()` accepts one design row per model and a builder and summary function. Fixed seeds reproduce the member and replicate streams across worker counts. Use `cache_key` to identify revisions of external data read by callbacks. See the [grizzly](../../inst/examples/grizzly/README.md) and [woodhen](../../inst/examples/woodhen/README.md) projects for runnable lifecycles.
+`run_pva_ensemble()` accepts one design row per model and a builder (a function, a `pva_model` or a named list of models) and a summary function. `seed_by = TRUE` pairs all rows; pairing shares starting streams only, because environmental and demographic draws use the same substream. Fixed seeds reproduce the member and replicate streams across worker counts. Use `cache_key` to identify revisions of external data read by callbacks. See the [grizzly](../../inst/examples/grizzly/README.md) and [woodhen](../../inst/examples/woodhen/README.md) projects for runnable lifecycles.
 
 ## Documentation source
 

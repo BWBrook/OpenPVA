@@ -275,8 +275,14 @@ run_pva_ensemble <- function(
   if (!is.data.frame(design) || !nrow(design)) {
     .stop("design must be a data frame with one row per ensemble member")
   }
-  if (!is.function(build)) {
-    .stop("build must be a function of one design row returning scenario components")
+  if (!is.null(seed_by) && !.is_flag(seed_by) &&
+      (!is.character(seed_by) || !all(seed_by %in% names(design)))) {
+    .stop("seed_by must be TRUE or name design columns")
+  }
+  models <- .ensemble_models(build)
+  if (is.null(models) && !is.function(build)) {
+    .stop("build must be a pva_model, a named list of models, or a function of one design row ",
+          "returning scenario components")
   }
   if (is.null(summarise)) {
     summarise <- .default_ensemble_summary
@@ -288,9 +294,10 @@ run_pva_ensemble <- function(
   validation <- match.arg(validation)
   n_runs <- .as_count(n_runs, "n_runs", minimum = 1)
   workers <- .as_count(workers, "workers", minimum = 1)
-  if (!is.null(seed_by) &&
-      (!is.character(seed_by) || !all(seed_by %in% names(design)))) {
-    .stop("seed_by must name design columns")
+  members <- NULL
+  if (!is.null(models)) {
+    members <- .model_members(models, design, seed_by, n_runs, validation)
+    build <- NULL
   }
   if (!is.null(cache_dir)) {
     if (!.is_name(cache_dir)) {
@@ -303,8 +310,10 @@ run_pva_ensemble <- function(
   }
 
   n_members <- nrow(design)
-  block <- if (is.null(seed_by)) {
+  block <- if (is.null(seed_by) || isFALSE(seed_by)) {
     seq_len(n_members)
+  } else if (isTRUE(seed_by)) {
+    rep.int(1L, n_members)
   } else {
     keys <- do.call(paste, c(unname(as.list(design[seed_by])), sep = "\r"))
     match(keys, unique(keys))
@@ -318,22 +327,31 @@ run_pva_ensemble <- function(
     rng_header <- .GlobalEnv$.Random.seed[1L]
     block_seeds <- sample.int(.Machine$integer.max, max(block))
     member_seeds <- block_seeds[block]
+    model_fingerprints <- NULL
     revision <- if (!is.null(cache_dir)) {
+      if (!is.null(models)) {
+        fingerprints <- vapply(models, .callback_bindings, character(1), fingerprint = TRUE)
+        selected <- if (is.null(names(models))) rep.int(1L, n_members) else as.character(design[["model"]])
+        model_fingerprints <- unname(fingerprints[selected])
+      }
       list(validation = validation, package_version = version, r_version = R.version.string,
            rng_kind = rng_kind,
            callbacks = .callback_bindings(list(build, summarise), fingerprint = TRUE),
            cache_key = cache_key)
     }
+    items <- lapply(seq_len(n_members), function(i) {
+      list(index = i, row = as.list(design[i, , drop = FALSE]), seed = member_seeds[[i]],
+           scenario = members[[i]], model_fingerprint = model_fingerprints[[i]])
+    })
     payload <- list(
-      design = design, build = build, summarise = summarise, n_runs = n_runs,
-      seeds = member_seeds, rng_header = rng_header, validation = validation, cache_dir = cache_dir,
-      revision = revision
+      build = build, summarise = summarise, n_runs = n_runs, rng_header = rng_header,
+      validation = validation, cache_dir = cache_dir, revision = revision
     )
     summaries <- .dispatch(
-      seq_len(n_members), .member_worker, payload,
+      items, .member_worker, payload,
       parallel = workers > 1L || !is.null(cluster),
       workers = min(workers, n_members), backend = backend, cluster = cluster,
-      preschedule = FALSE
+      preschedule = FALSE, models = models
     )
   })
   sizes <- vapply(summaries, nrow, integer(1))
@@ -359,10 +377,12 @@ run_pva_ensemble <- function(
   out
 }
 
-.member_worker <- function(member, payload) {
-  row <- payload$design[member, , drop = FALSE]
-  seed <- payload$seeds[[member]]
-  key <- list(row = as.list(row), seed = seed, n_runs = payload$n_runs, revision = payload$revision)
+.member_worker <- function(item, payload) {
+  member <- item$index
+  row <- item$row
+  seed <- item$seed
+  key <- list(row = row, seed = seed, n_runs = payload$n_runs, revision = payload$revision)
+  if (!is.null(item$model_fingerprint)) key$model <- item$model_fingerprint
   path <- if (is.null(payload$cache_dir)) {
     NULL
   } else {
@@ -377,27 +397,30 @@ run_pva_ensemble <- function(
   summary <- .with_rng_restored({
     .set_pva_seed(seed, payload$rng_header)
     assign(".Random.seed", parallel::nextRNGSubStream(.GlobalEnv$.Random.seed), envir = .GlobalEnv)
-    components <- payload$build(as.list(row))
-    if (!is.list(components) ||
-        !all(c("init_fun", "processes", "n_steps") %in% names(components))) {
-      .stop("build must return a list with init_fun, processes and n_steps")
+    if (is.function(payload$build)) {
+      components <- payload$build(row)
+      if (!is.list(components) ||
+          !all(c("init_fun", "processes", "n_steps") %in% names(components))) {
+        .stop("build must return a list with init_fun, processes and n_steps")
+      }
+      scenario <- scenario_spec(
+        name = paste0("member-", member),
+        n_runs = payload$n_runs,
+        n_steps = components$n_steps,
+        init_fun = components$init_fun,
+        processes = components$processes,
+        seed = seed,
+        dt = if (is.null(components$dt)) 1 else components$dt,
+        initial_census = components$initial_census
+      )
+      keep <- if (is.null(components$keep)) "census" else components$keep
+    } else {
+      scenario <- item$scenario
+      scenario$seed <- seed
+      keep <- "census"
     }
-    scenario <- scenario_spec(
-      name = paste0("member-", member),
-      n_runs = payload$n_runs,
-      n_steps = components$n_steps,
-      init_fun = components$init_fun,
-      processes = components$processes,
-      seed = seed,
-      dt = if (is.null(components$dt)) 1 else components$dt,
-      initial_census = components$initial_census
-    )
-    result <- run_scenario(
-      scenario,
-      validation = payload$validation,
-      keep = if (is.null(components$keep)) "census" else components$keep
-    )
-    payload$summarise(result, as.list(row))
+    result <- run_scenario(scenario, validation = payload$validation, keep = keep)
+    payload$summarise(result, row)
   })
   if (!is.data.frame(summary) || !nrow(summary)) {
     .stop("summarise must return a data frame with at least one row")

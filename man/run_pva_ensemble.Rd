@@ -20,11 +20,11 @@ run_pva_ensemble(
 }
 \arguments{
 \item{design}{Data frame with one row per ensemble member, for example the cross of structural variants, parameter draws and management options.}
-\item{build}{Function of one design row (a named list) returning a list with \code{init_fun}, \code{processes} and \code{n_steps}, and optionally \code{initial_census}, \code{dt} and \code{keep}.}
+\item{build}{What each design row builds. A \code{\link{pva_model}()}: every design column that names a model parameter overrides it for that row. A named list of models: the design column \code{model} selects one per row, for structural comparisons. Or a function of one design row (a named list) returning a list with \code{init_fun}, \code{processes} and \code{n_steps}, and optionally \code{initial_census}, \code{dt} and \code{keep}.}
 \item{n_runs}{Number of inner Monte Carlo replicates per member.}
 \item{summarise}{Function of \code{(result, row)} returning a data frame of summaries for one member. The default is \code{\link{summarise_pva}()}.}
 \item{seed}{Root seed from which member seeds are derived.}
-\item{seed_by}{Optional design columns that define blocks sharing one seed (common random numbers), for example the structural and parametric columns when management options should be compared on paired streams.}
+\item{seed_by}{\code{NULL} gives every row its own seed. \code{TRUE} pairs all rows on one seed (common random numbers). Design column names define blocks that share a seed, for example the structural and parametric columns when management options should be compared on paired streams within each block.}
 \item{workers}{Number of local worker processes.}
 \item{backend}{\code{"fork"}, \code{"psock"}, or \code{"auto"} (fork on Unix, PSOCK on Windows).}
 \item{cluster}{Optional cluster from \code{parallel::makePSOCKcluster()}. Use this to reuse workers or to initialise dependencies looked up dynamically.}
@@ -33,10 +33,14 @@ run_pva_ensemble(
 \item{cache_key}{Optional revision string for model inputs read from external files or resolved dynamically.}
 }
 \description{
-Separates the outer design (structure, parameters, management) from the inner Monte Carlo replicates. Each member is built, run and reduced to its summary inside a worker, so memory use does not grow with the size of the design.
+Separates the outer design (structure, parameters, management) from the inner Monte Carlo replicates. For an authored model, the coordinator compiles each design row once and passes the scenario to the worker. A function builder runs on the worker. Each worker returns the member summary.
 }
 \details{
 The builder and summary draw on a reproducible member substream. Cache entries record callback code and statically referenced inputs, package and R versions, the row, member seed, full RNG specification (including the binomial generator when available), replicate count, validation mode and cache key. Member seeds are a deterministic function of \code{seed} and the design order, so the ensemble is reproducible and independent of the number of workers and of the backend.
+
+With a model as \code{build}, a design cell that is \code{NA} leaves the parameter at its base value, declared parameters take precedence over descriptive columns (\code{label} and \code{scenario}) and may also appear in \code{seed_by}. A named list of structural models reserves \code{model} for selection. Any other column that is not a parameter is an error, as is an override that cannot change the row's model (see \code{\link{compile_scenario}()}). Every row is compiled and validated before a seed is drawn or a worker started, and each cache entry records its own selected model's parameters, rate tables and steps. Editing one structure recomputes its members.
+
+A shared seed gives the rows the same replicate streams at the start of every run. Environmental draws and demography share one stream, so rows whose trajectories diverge then consume it differently: pairing removes between-row seed noise but does not hold the environmental sequence fixed.
 }
 \value{
 A data frame of class \code{pva_ensemble}: the design rows, \code{member}, \code{member_seed} and the summary columns. Provenance is attached as an attribute. \code{\link[=plot.pva_ensemble]{plot()}} contrasts the members.

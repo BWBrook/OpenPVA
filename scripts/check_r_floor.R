@@ -83,6 +83,39 @@ herd <- scenario_spec(
     census_process()
   )
 )
+
+# 2.4.0: an authored model, built inside a function so nothing it needs can
+# come from this script's global environment. Stratified rate lookups,
+# compile-time helper binding, a scheduled survey and a quota all travel to
+# the socket workers as compiled closures.
+floor_authored <- function() {
+  rates <- data.frame(age = c("0", "1+", "0", "1+"), sex = "All",
+                      patch_id = rep(c("shore", "ridge"), each = 2L),
+                      p_surv = c(0.6, 0.85, 0.5, 0.8))
+  pva_model(
+    params = list(env_sd = 0.3, capacity = 14, detect = 0.8, trigger = 9, releases = TRUE),
+    rates = rates,
+    init = data.frame(age = 2L, sex = rep(c("F", "M"), 2L), n = 3L,
+                      patch_id = rep(c("shore", "ridge"), each = 2L), stringsAsFactors = FALSE),
+    fields = list(mate_id = NA_integer_), n_steps = 4L, pedigree = TRUE, n_loci = 3L,
+    name = "floor-authored"
+  ) |>
+    step_environment(weather = env_ar1(sd = ~ env_sd, phi = 0.4)) |>
+    step_survival(~ shift_logit(rate("p_surv", by = "patch_id"), weather) *
+                    ceiling_density_multiplier(N, capacity)) |>
+    step_age() |>
+    step_pairing(~ age >= 1, priority = "kinship", by = "patch_id") |>
+    step_reproduction(~ !is.na(mate_id), litter_binomial(3L, 1.2), offspring_sex_bernoulli(0.5),
+                      mate = mate_from_field(), inherit = "patch_id") |>
+    step_survey(~ detect, when = ~ time %% 2 == 0, field = "count", enabled = ~ releases) |>
+    step_introduce(survey_quota(~ if (observed < trigger) 2 else 0, field = "count", on_skip = 0L),
+                   fields = list(sex = c("F", "M"), age = 1L, patch_id = "shore"),
+                   name = "release", enabled = ~ releases) |>
+    step_census(list(n_alive = ~ N, on_shore = ~ patch_id == "shore"))
+}
+authored <- compile_scenario(floor_authored(), n_runs = 4L, seed = 41L)
+authored_design <- data.frame(capacity = c(10, 14, 14), releases = c(TRUE, TRUE, FALSE))
+
 keep <- c("state", "events", "census", "accounting")
 season <- run_scenario(herd, keep = keep)
 events <- function(type) season$events$value[season$events$event_type == type]
@@ -128,12 +161,27 @@ tryCatch({
   stopifnot(identical(serial, socket), identical(season, socket_season), identical(before, .Random.seed),
             all(unlist(loaded) == find.package("OpenPVA", lib.loc = private_lib)))
   cat("Scenario results match serial and both workers loaded the private installation.\n")
+  authored_serial <- run_scenario(authored, keep = keep)
+  authored_socket <- run_scenario(authored, parallel = TRUE, cluster = cl, keep = keep)
+  stopifnot(identical(authored_serial, authored_socket), identical(before, .Random.seed),
+            all(summarise_accounting(authored_serial)$reconciled),
+            any(authored_serial$events$event_type == "survey_visit"),
+            sum(authored_serial$events$value[authored_serial$events$event_type == "birth"]) > 0)
+  cat("The authored model matches serial on both --vanilla workers.\n")
 }, finally = parallel::stopCluster(cl))
 floor_summary <- function(result, row) {
   summary <- summarise_pva(result)
   summary$member_rng <- paste(result$provenance$rng_kind, collapse = "/")
   summary
 }
+authored_serial_design <- run_pva_ensemble(authored_design, floor_authored(), 3L, floor_summary,
+                                           seed = 38L, seed_by = TRUE)
+authored_socket_design <- run_pva_ensemble(authored_design, floor_authored(), 3L, floor_summary,
+                                           seed = 38L, seed_by = TRUE, workers = 2L,
+                                           backend = "psock")
+stopifnot(identical(authored_serial_design, authored_socket_design),
+          length(unique(authored_serial_design$member_seed)) == 1L)
+cat("The authored ensemble matches serial on fresh socket workers.\n")
 serial_design <- run_pva_ensemble(design, floor_components, 3L, floor_summary, seed = 37L)
 socket_design <- run_pva_ensemble(design, floor_components, 3L, floor_summary, seed = 37L,
                                  workers = 2L, backend = "psock")
@@ -143,7 +191,9 @@ cat("Ensemble results match serial on a second, internally created PSOCK cluster
 if (.Platform$OS.type != "windows") {
   forked <- run_scenario(scenario, parallel = TRUE, workers = 2L, backend = "fork")
   fork_season <- run_scenario(herd, parallel = TRUE, workers = 2L, backend = "fork", keep = keep)
-  stopifnot(identical(forked, serial), identical(season, fork_season), identical(before, .Random.seed))
+  fork_authored <- run_scenario(authored, parallel = TRUE, workers = 2L, backend = "fork", keep = keep)
+  stopifnot(identical(forked, serial), identical(season, fork_season),
+            identical(fork_authored, authored_serial), identical(before, .Random.seed))
   cat("Forked and serial scenarios also agree.\n")
 }
 cat("All seeded calls restored the caller's RNG.\n")

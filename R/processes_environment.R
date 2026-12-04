@@ -21,7 +21,8 @@ environment_process <- function(
     params = list(variables = variables, user = params),
     requires = requires,
     writes = paste0("globals.", names(variables)),
-    description = "Draw shared environmental conditions for the interval."
+    description = "Draw shared environmental conditions for the interval.",
+    role = .default_role("environment")
   )
 }
 
@@ -29,6 +30,9 @@ environment_process <- function(
 # or both. The lagged value lives in state$globals under the variable's own
 # name, never in this closure, so replicates cannot share it.
 env_ar1 <- function(sd = 1, phi = 0, cor = NULL, names = NULL) {
+  if (.any_authored(sd, phi, cor, names)) {
+    return(.deferred("env_ar1", list(sd = sd, phi = phi, cor = cor, names = names)))
+  }
   if (!is.numeric(phi) || !is.null(dim(phi)) || length(phi) != 1L ||
       !is.finite(phi) || abs(phi) >= 1) {
     .stop("phi must be one number with |phi| < 1")
@@ -83,7 +87,7 @@ env_ar1 <- function(sd = 1, phi = 0, cor = NULL, names = NULL) {
   }
   n_draws <- if (is.null(loading)) size else ncol(loading)
   innovation <- sqrt(1 - phi^2)
-  function(state, context, params) {
+  .helper_fn(function(state, context, params) {
     if (!.is_name(context$variable)) {
       .stop("env_ar1() must be used as a variable of environment_process()")
     }
@@ -109,7 +113,7 @@ env_ar1 <- function(sd = 1, phi = 0, cor = NULL, names = NULL) {
     }
     names(value) <- names
     value
-  }
+  })
 }
 
 .environment_dimnames <- function(x, label) {
@@ -130,6 +134,10 @@ env_ar1 <- function(sd = 1, phi = 0, cor = NULL, names = NULL) {
 }
 
 spatial_correlation <- function(patches = NULL, rho = NULL, distances = NULL, scale = NULL) {
+  if (.any_authored(patches, rho, distances, scale)) {
+    return(.deferred("spatial_correlation",
+                     list(patches = patches, rho = rho, distances = distances, scale = scale)))
+  }
   has_rho <- !is.null(rho)
   has_distance <- !is.null(distances) || !is.null(scale)
   if (has_rho == has_distance) {
@@ -175,6 +183,9 @@ spatial_correlation <- function(patches = NULL, rho = NULL, distances = NULL, sc
 # in the same environment_process(). The trend is never fed back through the
 # autoregression, so it acts in the interval it is specified for.
 env_trend <- function(level, anomaly = NULL) {
+  if (.any_authored(level, anomaly)) {
+    return(.deferred("env_trend", list(level = level, anomaly = anomaly)))
+  }
   if (is.function(level)) {
     arguments <- names(formals(level))
     pass_dt <- any(c("dt", "...") %in% arguments)
@@ -195,7 +206,7 @@ env_trend <- function(level, anomaly = NULL) {
   if (!is.null(anomaly) && !.is_name(anomaly)) {
     .stop("anomaly must be NULL or the name of an environment variable")
   }
-  function(state, context, params) {
+  trend <- function(state, context, params) {
     step <- context$time + 1L
     value <- if (is.function(level)) {
       args <- list(context$time)
@@ -225,6 +236,8 @@ env_trend <- function(level, anomaly = NULL) {
     if (length(value) > 1L) value <- .align_environment(value, names(deviation), "level")
     value + deviation
   }
+  if (!is.null(anomaly)) attr(trend, "requires") <- paste0("globals.", anomaly)
+  .helper_fn(trend, "level")
 }
 
 catastrophe_process <- function(
@@ -245,7 +258,7 @@ catastrophe_process <- function(
   }
   pva_process(
     name = name,
-    run = function(state, context, params) {
+    run = structure(function(state, context, params) {
       user <- params$user
       chance <- params$probability(state, context, user)
       if (!is.numeric(chance) || length(chance) != 1L || is.na(chance) ||
@@ -272,7 +285,7 @@ catastrophe_process <- function(
         state,
         pva_events(c("catastrophe", "death"), c(as.numeric(occurs), n_died), params$global)
       )
-    },
+    }, catastrophe_flag = global),
     params = list(
       probability = probability,
       mortality = mortality,
@@ -282,7 +295,8 @@ catastrophe_process <- function(
     ),
     requires = unique(c("population.alive", requires)),
     writes = c(paste0("globals.", global), "population.alive"),
-    description = "Bernoulli catastrophe flag with optional direct mortality."
+    description = "Bernoulli catastrophe flag with optional direct mortality.",
+    role = .default_role("environment")
   )
 }
 
