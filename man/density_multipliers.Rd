@@ -15,10 +15,15 @@ ricker_multiplier(n, capacity, growth)
 \arguments{
 \item{n}{Number of living individuals (or any abundance the feedback acts on).}
 \item{capacity}{Abundance at which the feedback reaches its reference strength.}
-\item{growth}{Low-density growth multiplier (at least 1) that the feedback offsets at capacity.}
+\item{growth}{Vital-rate reduction factor (at least 1) reached at capacity; both smooth multipliers equal 1 / growth when n == capacity.}
 }
 \description{
-Multipliers in (0, 1] for a vital rate. \code{ceiling_density_multiplier()} is 1 up to capacity and \code{capacity / n} above it. \code{beverton_holt_multiplier()} is \code{1 / (1 + (growth - 1) n / capacity)} and \code{ricker_multiplier()} is \code{growth^(-n / capacity)}; both equal \code{1 / growth} at capacity, so a rate that supports growth \code{growth} at low density gives zero growth at capacity.
+Multipliers in (0, 1] for a vital rate. \code{ceiling_density_multiplier()} is 1 up to capacity and \code{capacity / n} above it. \code{beverton_holt_multiplier()} is \code{1 / (1 + (growth - 1) n / capacity)} and \code{ricker_multiplier()} is \code{growth^(-n / capacity)}; both equal \code{1 / growth} at capacity.
+}
+\details{
+The \code{growth} argument defines the factor by which the \emph{affected vital rate} is divided at \code{n = capacity}. How that translates into population-level replacement (\eqn{\lambda = 1}) depends on where the multiplier enters the life cycle.
+
+When a common multiplier scales all fertilities (or newborn recruitment), the net reproductive rate \eqn{R_0} scales linearly with the multiplier: exact replacement at capacity (\eqn{R_0(K) = 1}, \eqn{\lambda(K) = 1}) requires \code{growth = R0} (for \eqn{R_0 > 1}) in both iteroparous and age- or stage-structured populations. By contrast, passing the per-interval growth factor \eqn{\lambda} gives replacement at capacity only in a semelparous single-interval life cycle with no adult survival carryover (where \eqn{R_0 = \lambda}); whenever adult survival is positive or generation time exceeds one model interval, \eqn{R_0 > \lambda > 1} and dividing fertility by per-interval \eqn{\lambda} leaves positive growth at capacity. Passing an annualised growth factor \eqn{\lambda^{1/\Delta t}} likewise departs from replacement whenever mean generation time differs from one year: it leaves \eqn{\lambda(K) > 1} when generation time exceeds one year and drives \eqn{\lambda(K) < 1} when generation time is shorter than one year. When a multiplier acts on survival across multiple transitions (or on only part of fertility), calibrate \code{growth} directly with \code{\link{life_table_metrics}()}.
 }
 \value{
 A numeric vector of multipliers.
@@ -28,4 +33,11 @@ n <- c(0, 50, 100, 200)
 beverton_holt_multiplier(n, capacity = 100, growth = 1.5)
 ricker_multiplier(n, capacity = 100, growth = 1.5)
 ceiling_density_multiplier(n, capacity = 100)
+
+# Delayed reproduction: uniform fertility feedback needs R0, not annual lambda
+pulse <- function(d) life_table_metrics(c(1, 1, 0), c(0, 0, 4 * d),
+                                        timing = "post_breeding", plus_group = FALSE)
+low <- pulse(1)  # lambda = 2, R0 = 4
+pulse(beverton_holt_multiplier(100, 100, low$lambda))$lambda  # sqrt(2) > 1
+pulse(beverton_holt_multiplier(100, 100, low$R0))$lambda      # 1 (replacement)
 }

@@ -290,3 +290,117 @@ test_that("Astra challenge regressions: pva_lifecycle subsetting, N_end label, r
   expect_true(length(cap_w$widths) > 0L)
   expect_true(all(cap_w$widths > 0))
 })
+
+test_that("assign_process and step_assign support explicit lifecycle roles and layout wraps/deconflicts", {
+  # Native assign_process() default vs explicit role
+  p_default <- assign_process("mature", TRUE, eligible = function(pop, state, context, params) !pop$mature,
+                              probability = 0.5, name = "biological_maturation")
+  p_demo <- assign_process("mature", TRUE, eligible = function(pop, state, context, params) !pop$mature,
+                           probability = 0.5, name = "biological_maturation", role = "demography")
+  expect_identical(describe_lifecycle(list(p_default))$role, "management")
+  expect_identical(describe_lifecycle(list(p_demo))$role, "demography")
+  expect_error(assign_process("mature", TRUE, probability = 0.5, role = "bogus"), "role must be")
+
+  # Authored step_assign() default vs explicit role
+  base_m <- pva_model(
+    init = pva_population(sex = "F", age = 5L, mature = FALSE),
+    n_steps = 1L, fields = list(mature = FALSE)
+  )
+  m_default <- base_m |>
+    step_assign("mature", TRUE, eligible = ~ !mature, probability = 0.5, name = "biological_maturation")
+  m_demo <- base_m |>
+    step_assign("mature", TRUE, eligible = ~ !mature, probability = 0.5,
+                name = "biological_maturation", role = "demography")
+  m_bad <- base_m |>
+    step_assign("mature", TRUE, eligible = ~ !mature, probability = 0.5,
+                name = "biological_maturation", role = "bogus")
+  expect_identical(describe_lifecycle(m_default)$role, "management")
+  expect_identical(describe_lifecycle(m_demo)$role, "demography")
+  expect_error(compile_scenario(m_bad, n_runs = 1L, seed = 1L), "role must be")
+
+  # Realistic 10-step seasonal lifecycle: wrapped long names + deconflicted cross-row pill labels
+  seasonal <- pva_model(
+    init = pva_population(sex = c("F", "M"), age = c(90L, 90L),
+                          stage = c("free_swimming", "free_swimming"),
+                          mature = c(TRUE, TRUE), patch_id = c("north", "south")),
+    fields = list(stage = "free_swimming", mature = FALSE, patch_id = "north"),
+    globals = list(oxygen = 0, temp = 0),
+    n_steps = 12L, dt = 1 / 12, name = "seasonal-skate"
+  ) |>
+    step_environment(oxygen = env_ar1(sd = 0.2, phi = 0.5),
+                     temp = env_ar1(sd = 0.1, phi = 0.3),
+                     name = "harbour_environment") |>
+    step_survival(~ shift_logit(0.96, oxygen), name = "monthly_survival") |>
+    step_age(1L, name = "age_advance") |>
+    step_assign("stage", "free_swimming", select = ~ stage == "egg" & age >= 7L,
+                name = "capsule_incubation", role = "demography") |>
+    step_assign("mature", TRUE, eligible = ~ stage == "free_swimming" & !mature & age >= 60L,
+                probability = ~ shift_logit(0.2, temp), name = "biological_maturation",
+                role = "demography") |>
+    step_reproduction(~ ifelse(stage == "free_swimming" & mature, shift_logit(0.3, oxygen), 0),
+                      litter_poisson(2), offspring_sex_bernoulli(0.5),
+                      newborn_fields = list(stage = "egg", mature = FALSE),
+                      inherit = "patch_id", name = "seasonal_reproduction") |>
+    step_dispersal(
+      destination = function(rows, pop, state, context, params) pop$patch_id[rows],
+      patches = c("north", "south"),
+      requires = "globals.oxygen", uses = character(), name = "oxygen_dispersal"
+    ) |>
+    step_survey(0.4, field = "acoustic", name = "acoustic_survey") |>
+    step_remove(count = survey_quota(~ if (observed > 10L) 1L else 0L, field = "acoustic", on_skip = 0L),
+                name = "bycatch_removal") |>
+    step_census(name = "monthly_census")
+
+  lc <- describe_lifecycle(seasonal)
+  expect_identical(lc$role[lc$name == "capsule_incubation"], "demography")
+  expect_identical(lc$role[lc$name == "biological_maturation"], "demography")
+
+  tf <- tempfile(fileext = ".pdf")
+  on.exit(unlink(tf), add = TRUE)
+  grDevices::pdf(tf, width = 12, height = 6, compress = FALSE, useKerning = FALSE)
+  dev_open <- TRUE
+  on.exit(if (dev_open) grDevices::dev.off(), add = TRUE)
+
+  cap_pills <- new.env(parent = emptyenv())
+  cap_pills$rects <- list()
+  suppressMessages(trace(
+    OpenPVA:::.draw_pill_label,
+    tracer = bquote({
+      w <- graphics::strwidth(label, cex = cex, font = 3) + 1.7
+      h <- graphics::strheight(label, cex = cex, font = 3) + 1.3
+      rects <- get("rects", envir = .(cap_pills))
+      rects[[length(rects) + 1L]] <- c(x = x, y = y, w = w, h = h)
+      assign("rects", rects, envir = .(cap_pills))
+    }),
+    print = FALSE
+  ))
+  on.exit(suppressMessages(untrace(OpenPVA:::.draw_pill_label)), add = TRUE)
+
+  set.seed(12L)
+  seed_before <- .GlobalEnv$.Random.seed
+  plot(lc)
+  expect_identical(.GlobalEnv$.Random.seed, seed_before)
+
+  # Placed pills must not overlap one another in bounding boxes
+  rects <- cap_pills$rects
+  expect_gt(length(rects), 2L)
+  for (i in seq_len(length(rects) - 1L)) {
+    for (j in seq.int(i + 1L, length(rects))) {
+      a <- rects[[i]]
+      b <- rects[[j]]
+      overlap_x <- abs(a[["x"]] - b[["x"]]) < (a[["w"]] + b[["w"]]) / 2
+      overlap_y <- abs(a[["y"]] - b[["y"]]) < (a[["h"]] + b[["h"]]) / 2
+      expect_false(overlap_x && overlap_y)
+    }
+  }
+
+  # Close and check full (non-truncated) wrapped words appear in PDF
+  grDevices::dev.off()
+  dev_open <- FALSE
+  content <- readLines(tf, warn = FALSE, skipNul = TRUE, encoding = "latin1")
+  for (token in c("harbour_", "environment", "monthly_", "survival",
+                  "capsule_", "incubation", "biological_", "maturation",
+                  "t + 1/12")) {
+    expect_true(any(grepl(token, content, fixed = TRUE, useBytes = TRUE)))
+  }
+})

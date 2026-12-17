@@ -162,3 +162,72 @@ test_that("run overlays and ensemble labels use the current panel's data coordin
   }
   expect_identical(.Random.seed, seed)
 })
+
+test_that("plot.pva_run respects sub-annual dt and time_axis across all three views", {
+  m_month <- pva_model(
+    init = pva_population(sex = c("F", "M"), age = c(0L, 0L)),
+    n_steps = 12L, dt = 1 / 12
+  ) |>
+    step_remove(count = 1L, when = ~ time == 5L) |>
+    step_census()
+  fit <- run_scenario(compile_scenario(m_month, n_runs = 2L, seed = 81L))
+
+  expect_identical(render(function() plot(fit, threshold = 2)),
+                   summarise_trajectory(fit, threshold = 2))
+  expect_identical(render(function() plot(fit, type = "risk", threshold = 2)),
+                   summarise_trajectory(fit, threshold = 2))
+  expect_identical(render(function() plot(fit, type = "accounting")),
+                   summarise_accounting(fit))
+  expect_identical(render(function() plot(fit, time_axis = "interval", threshold = 2)),
+                   summarise_trajectory(fit, threshold = 2))
+
+  # Verify actual plotted coordinates and axis labels in uncompressed PDF output
+  for (view in c("trajectory", "risk", "accounting")) {
+    tf_elapsed <- tempfile(fileext = ".pdf")
+    tf_interval <- tempfile(fileext = ".pdf")
+    tf_custom <- tempfile(fileext = ".pdf")
+    on.exit(unlink(c(tf_elapsed, tf_interval, tf_custom)), add = TRUE)
+
+    grDevices::pdf(tf_elapsed, compress = FALSE, useKerning = FALSE)
+    plot(fit, type = view, threshold = 2, xaxs = "i")
+    usr_elapsed <- graphics::par("usr")[1:2]
+    grDevices::dev.off()
+
+    grDevices::pdf(tf_interval, compress = FALSE, useKerning = FALSE)
+    plot(fit, type = view, threshold = 2, time_axis = "interval", xaxs = "i")
+    usr_interval <- graphics::par("usr")[1:2]
+    grDevices::dev.off()
+
+    grDevices::pdf(tf_custom, compress = FALSE, useKerning = FALSE)
+    plot(fit, type = view, threshold = 2, xlab = "Years")
+    grDevices::dev.off()
+
+    if (view == "accounting") {
+      expect_equal(usr_elapsed, c(0.5, 12.5) / 12)
+      expect_equal(usr_interval, c(0.5, 12.5))
+    } else {
+      expect_equal(usr_elapsed, c(0, 1))
+      expect_equal(usr_interval, c(0, 12))
+    }
+
+    txt_elapsed <- readLines(tf_elapsed, warn = FALSE, skipNul = TRUE, encoding = "latin1")
+    txt_interval <- readLines(tf_interval, warn = FALSE, skipNul = TRUE, encoding = "latin1")
+    txt_custom <- readLines(tf_custom, warn = FALSE, skipNul = TRUE, encoding = "latin1")
+    expect_true(any(grepl("Elapsed time", txt_elapsed, fixed = TRUE, useBytes = TRUE)))
+    expect_false(any(grepl("(Year)", txt_elapsed, fixed = TRUE, useBytes = TRUE)))
+    expect_true(any(grepl("Interval", txt_interval, fixed = TRUE, useBytes = TRUE)))
+    expect_true(any(grepl("Years", txt_custom, fixed = TRUE, useBytes = TRUE)))
+  }
+
+  # Missing dt falls back cleanly under "auto" and errors under "elapsed"
+  no_dt <- fit
+  no_dt$scenario$dt <- NULL
+  tf_nodt <- tempfile(fileext = ".pdf")
+  on.exit(unlink(tf_nodt), add = TRUE)
+  grDevices::pdf(tf_nodt, compress = FALSE, useKerning = FALSE)
+  plot(no_dt, xaxs = "i")
+  usr_nodt <- graphics::par("usr")[1:2]
+  grDevices::dev.off()
+  expect_equal(usr_nodt, c(0, 12))
+  expect_error(plot(no_dt, time_axis = "elapsed"), "dt")
+})

@@ -347,6 +347,19 @@ sapply(c("north", "south"), function(patch) {
 })
 ```
 
+Two practical notes on density feedback and movement in structured models.
+First, `beverton_holt_multiplier()` and `ricker_multiplier()` divide the
+*affected vital rate* by `growth` at `n == capacity`; when a common multiplier
+scales all fertilities, exact replacement (`lambda = 1`) at capacity requires
+`growth = R0` (lifetime replacement) rather than per-interval or annual `lambda`
+in both iteroparous and age-structured life cycles; check any other feedback
+structure with `life_table_metrics()` (see `?beverton_holt_multiplier`). Second,
+`step_dispersal(transition = ~ moves)` fixes its transition matrix at compile
+time; if movement probabilities change across intervals or respond to
+environmental globals during a run, update the matrix in `step_environment()`
+and sample destinations through a `destination` callback with `requires` and
+`uses = character()` (see `?dispersal_process`).
+
 ## 4. Imperfect surveys and paired comparisons
 
 Managers rarely know the true count. `step_survey()` detects each animal with

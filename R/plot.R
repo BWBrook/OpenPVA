@@ -43,10 +43,23 @@ plot.pva_run <- function(
     include_initial = NULL,
     occurrence = NULL,
     add = FALSE,
+    time_axis = c("auto", "elapsed", "interval"),
     ...) {
   type <- match.arg(type)
+  time_axis <- match.arg(time_axis)
   runs <- .as_count(runs, "runs")
   if (!.is_flag(add)) .stop("add must be TRUE or FALSE")
+  step_dt <- .resolve_dt(x)
+  use_elapsed <- switch(
+    time_axis,
+    auto = !is.na(step_dt),
+    elapsed = {
+      if (is.na(step_dt)) .stop("time_axis = 'elapsed' requires a positive x$scenario$dt")
+      TRUE
+    },
+    interval = FALSE
+  )
+  default_xlab <- if (use_elapsed) "Elapsed time" else "Interval"
   dots <- list(...)
   ink <- if (is.null(dots[["col"]])) "#1F4E79" else dots[["col"]][1L]
   band <- grDevices::adjustcolor(ink, alpha.f = 0.25)
@@ -63,27 +76,29 @@ plot.pva_run <- function(
                          table$removals_introduced)
     net <- average(table$n_end - table$n_start)
     failed <- as.vector(rowsum(as.integer(!table$reconciled), index))
+    x_step <- if (use_elapsed) step_dt else 1
+    x_pos <- (time + 1L) * x_step
     .plot_frame(
-      time + 1L, net,
-      list(xlab = "Year", ylab = "Mean individuals per replicate",
+      x_pos, net,
+      list(xlab = default_xlab, ylab = "Mean individuals per replicate",
            main = paste0(x$scenario$name, ": accounting"),
-           xlim = range(time + 1L) + c(-0.5, 0.5),
+           xlim = range(x_pos) + c(-0.5, 0.5) * x_step,
            ylim = .plot_range(births + released, -(deaths + removed), net)),
       dots, add
     )
     fills <- c(births = "#4C9F70", introductions = "#A6D8B7",
                deaths = "#B5533C", removals = "#E3A792")
-    left <- time + 1L - 0.4
-    right <- time + 1L + 0.4
+    left <- x_pos - 0.4 * x_step
+    right <- x_pos + 0.4 * x_step
     graphics::rect(left, 0, right, births, col = fills[[1L]], border = NA)
     graphics::rect(left, births, right, births + released, col = fills[[2L]], border = NA)
     graphics::rect(left, -deaths, right, 0, col = fills[[3L]], border = NA)
     graphics::rect(left, -(deaths + removed), right, -deaths, col = fills[[4L]], border = NA)
     graphics::abline(h = 0, col = "grey40")
-    graphics::points(time + 1L, net, pch = 21, bg = "white", type = "b")
+    graphics::points(x_pos, net, pch = 21, bg = "white", type = "b")
     bad <- failed > 0
     if (any(bad)) {
-      graphics::points(time[bad] + 1L, net[bad], pch = 4, col = "red", lwd = 2, cex = 1.6)
+      graphics::points(x_pos[bad], net[bad], pch = 4, col = "red", lwd = 2, cex = 1.6)
     }
     if (!add) {
       graphics::legend(
@@ -97,18 +112,18 @@ plot.pva_run <- function(
     return(invisible(table))
   }
   table <- summarise_trajectory(x, metric, threshold, process_name, include_initial, occurrence)
-  year <- table$year
-  shape <- if (length(year) > 1L) "l" else "p"
+  x_pos <- if (use_elapsed) table$elapsed else table$year
+  shape <- if (length(x_pos) > 1L) "l" else "p"
   if (type == "risk") {
     .plot_frame(
-      year, table$p_ever_below,
-      list(xlab = "Year", ylim = c(0, 1),
+      x_pos, table$p_ever_below,
+      list(xlab = default_xlab, ylim = c(0, 1),
            ylab = sprintf("P(%s has fallen below %g)", metric, threshold),
            main = paste0(x$scenario$name, ": cumulative risk")),
       dots, add
     )
-    .plot_ribbon(year, table$p_ever_below_lower, table$p_ever_below_upper, band, step = TRUE)
-    graphics::lines(year, table$p_ever_below, type = if (shape == "l") "s" else "p",
+    .plot_ribbon(x_pos, table$p_ever_below_lower, table$p_ever_below_upper, band, step = TRUE)
+    graphics::lines(x_pos, table$p_ever_below, type = if (shape == "l") "s" else "p",
                     col = ink, lwd = 2, pch = 16)
     return(invisible(table))
   }
@@ -116,17 +131,17 @@ plot.pva_run <- function(
                           allow_extinct = TRUE)$values
   paths <- paths[seq_len(min(runs, nrow(paths))), , drop = FALSE]
   .plot_frame(
-    year, table$median,
-    list(xlab = "Year", ylab = metric, main = paste0(x$scenario$name, ": trajectories"),
+    x_pos, table$median,
+    list(xlab = default_xlab, ylab = metric, main = paste0(x$scenario$name, ": trajectories"),
          ylim = .plot_range(table$q05, table$q95, paths, threshold)),
     dots, add
   )
-  .plot_ribbon(year, table$q05, table$q95, band)
-  .plot_ribbon(year, table$q25, table$q75, grDevices::adjustcolor(ink, alpha.f = 0.4))
+  .plot_ribbon(x_pos, table$q05, table$q95, band)
+  .plot_ribbon(x_pos, table$q25, table$q75, grDevices::adjustcolor(ink, alpha.f = 0.4))
   for (run in seq_len(nrow(paths))) {
-    graphics::lines(year, paths[run, ], type = shape, pch = 1, col = "grey60", lwd = 0.6)
+    graphics::lines(x_pos, paths[run, ], type = shape, pch = 1, col = "grey60", lwd = 0.6)
   }
-  graphics::lines(year, table$median, type = shape, pch = 16, col = ink, lwd = 2)
+  graphics::lines(x_pos, table$median, type = shape, pch = 16, col = ink, lwd = 2)
   graphics::abline(h = threshold, lty = 2, col = "grey30")
   invisible(table)
 }

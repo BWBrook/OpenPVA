@@ -1,4 +1,4 @@
-# Public API (OpenPVA 2.4.0)
+# Public API (OpenPVA 2.4.1)
 
 The help pages under `man/` are the reference; this page is the map. Every
 entry is exported.
@@ -103,7 +103,7 @@ read parental attributes. The appended records for departed sires carry
 `alive = FALSE`. Sex ratios and
 categorical litters can depend on the current mother's age or annual environment.
 
-`assign_process()` records a treatment expiry or other typed individual field.
+`assign_process()` (and `step_assign()`) records a treatment expiry or other typed individual field; pass `role = "demography"` for biological state transitions such as hatching or maturation (omitting `role` retains default inference, usually `"management"`).
 Its `event` argument names the count of treated animals.
 Its count, removal and translocation targets and a ceiling can use susceptibility
 weights. At each draw, selection is proportional to remaining positive weights.
@@ -111,7 +111,9 @@ Final inclusion probabilities generally differ from strict PPS. Assignment and
 destination callbacks receive the weighted draw order even when all positive-weight
 animals are selected. A selected
 animal whose destination is its current patch contributes to the movement
-shortfall.
+shortfall. For movement matrices that vary during a run, update a global matrix in
+`environment_process()` / `step_environment()` and sample destinations in a
+`dispersal_process(destination = )` / `step_dispersal(destination = )` callback.
 
 `survey_process()` writes a timestamped count and the detected IDs in a named
 global. A skipped visit clears the IDs and writes a missing count.
@@ -127,8 +129,8 @@ growth factor and log growth, cohort reproduction, stable age distribution
 and reproductive values at either breeding census. Use `plus_group = FALSE`
 for a finite terminal age. The drift proxy takes `generation_time`, the
 stable-population mean maternal age. `cohort_generation_time` averages maternal
-ages within a newborn cohort. `summarise_pva()` appends `ema` and `ema_mcse` over the selected census
-schedule and metric.
+ages within a newborn cohort. `summarise_pva()` reports interval indices (`horizon`, `time_to_threshold_*`) alongside `dt`, `horizon_elapsed` and `elapsed_to_threshold_*`, and appends `ema` and `ema_mcse` over the selected census
+schedule and metric; `summarise_trajectory()` reports `year` (interval index), `dt` and `elapsed = year * dt`.
 
 Use `pva_state(pedigree = TRUE)` for exact kinship. Inspect `pedigree_F` for individual fitness costs. `kinship_matrix(state, ids, against = ids)` returns coancestries in the requested row and column order. A supplied matrix specifies related or inbred initial animals. The scalar effective-size approximation requires generation time in model intervals and explicit migration when introductions occur.
 
@@ -138,7 +140,7 @@ Use `pva_state(pedigree = TRUE)` for exact kinship. Inspect `pedigree_F` for ind
 
 For correlated environments, supply `env_ar1()` to `environment_process()`. Named stationary standard deviations follow the component labels. `spatial_correlation(patches, rho = ...)` supplies equicorrelation and `spatial_correlation(distances = ..., scale = ...)` supplies exponential decay. Add a deterministic level with `env_trend(level, anomaly = "<name>")`. Supply levels by interval in a vector or interval-by-patch matrix, or use a function of time with optional `dt` and `params`.
 
-`plot(run)` draws the median with 50% and 90% trajectory ribbons. `plot(run, type = "risk")` gives cumulative first-passage risk with stepwise Wilson limits. The accounting view shows entries and losses and flags intervals with inconsistent receipts or negative cohort stocks. `plot(ensemble)` contrasts design rows and `print(ensemble)` gives the simulation count and root seed. Each plot returns its table invisibly. Use `abline()` or `legend()` in the active panel, or `plot(other_run, add = TRUE)` to overlay a run on the same axes.
+`plot(run)` draws the median with 50% and 90% trajectory ribbons. `plot(run, type = "risk")` gives cumulative first-passage risk with stepwise Wilson limits. The accounting view shows entries and losses and flags intervals with inconsistent receipts or negative cohort stocks. All three views default to elapsed time (`time_axis = "auto"`, using `x$scenario$dt`, with `time_axis = "interval"` for integer interval counts). `plot(ensemble)` contrasts design rows and `print(ensemble)` gives the simulation count and root seed. Each plot returns its table invisibly. Use `abline()` or `legend()` in the active panel, or `plot(other_run, add = TRUE)` to overlay a run on the same axes.
 
 `run_pva_ensemble()` accepts one design row per model and a builder (a function, a `pva_model` or a named list of models) and a summary function. `seed_by = TRUE` pairs all rows; pairing shares starting streams only, because environmental and demographic draws use the same substream. Fixed seeds reproduce the member and replicate streams across worker counts. Use `cache_key` to identify revisions of external data read by callbacks. See the [grizzly](../../inst/examples/grizzly/README.md) and [woodhen](../../inst/examples/woodhen/README.md) projects for runnable lifecycles.
 

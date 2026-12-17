@@ -14,6 +14,7 @@
   include_initial = NULL,
   occurrence = NULL,
   add = FALSE,
+  time_axis = c("auto", "elapsed", "interval"),
   ...
 )
 
@@ -29,6 +30,7 @@
 \item{include_initial}{Whether year zero counts. The default includes it when the scenario supplies an initial census.}
 \item{occurrence}{Select the scheduled occurrence (1, 2, ...) when the same census name appears several times.}
 \item{add}{Draw this run in the current panel using its existing axes and limits.}
+\item{time_axis}{Horizontal time scale for \code{plot.pva_run()}: \code{"auto"} (default) plots elapsed time using \code{x$scenario$dt} when present and falls back to interval indices otherwise; \code{"elapsed"} requires \code{x$scenario$dt}; \code{"interval"} plots integer interval counts. Override the default axis title (\code{"Elapsed time"} or \code{"Interval"}) through \code{xlab}.}
 \item{\dots}{Further arguments for \code{\link[graphics]{plot.default}}, such as \code{main}, \code{ylim} or \code{log}.}
 \item{y}{Name of the numeric summary column to contrast among ensemble members.}
 \item{by}{Design columns that label the members. The default uses every design column.}
@@ -38,6 +40,8 @@ Base-graphics views of a run or an ensemble. Each view draws one exported summar
 }
 \details{
 The trajectory and risk views plot \code{\link{summarise_trajectory}()}. A metric that is missing for extinct replicates is summarised over the extant ones. The accounting view plots \code{\link{summarise_accounting}()}: births and introductions above zero, deaths and removals below, the mean net change as points, and a cross on any interval in which a replicate fails to reconcile.
+
+By default (\code{time_axis = "auto"}), \code{plot.pva_run()} plots interval endpoints on the elapsed-time scale \code{year * dt} (and scales accounting bar widths to \code{0.8 * dt}), with the neutral default label \code{"Elapsed time"} so sub-annual models (such as \code{dt = 1/12}) display elapsed time rather than raw interval counts labeled as years. Use \code{time_axis = "interval"} for integer interval indices, or pass \code{xlab = "Years"} (or another unit) via \code{\dots}.
 
 \code{plot.pva_ensemble()} shows one point per ensemble row with an interval: \code{<y>_lower} and \code{<y>_upper} when the summary has them (as the proportions of \code{\link{summarise_pva}()} do), otherwise 1.96 Monte Carlo standard errors from \code{<y>_mcse}.
 

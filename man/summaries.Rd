@@ -12,7 +12,8 @@ summarise_pva(
   threshold = 1,
   process_name = NULL,
   include_initial = NULL,
-  occurrence = NULL
+  occurrence = NULL,
+  dt = NULL
 )
 
 summarise_trajectory(
@@ -21,7 +22,8 @@ summarise_trajectory(
   threshold = 1,
   process_name = NULL,
   include_initial = NULL,
-  occurrence = NULL
+  occurrence = NULL,
+  dt = NULL
 )
 
 summarise_accounting(result)
@@ -33,19 +35,22 @@ summarise_accounting(result)
 \item{process_name}{Select the interval census by name when more than one is recorded.}
 \item{include_initial}{Whether year zero counts. The default includes it when the scenario supplies an initial census.}
 \item{occurrence}{Select the scheduled occurrence (1, 2, ...) when the same census name appears several times.}
+\item{dt}{Optional positive interval duration used to compute elapsed-time columns. Defaults to \code{result$scenario$dt} when \code{result} is a \code{pva_run}, and \code{NA_real_} for a bare census data frame.}
 }
 \description{
-\code{summarise_pva()} reports the probability of being below the threshold at the horizon, the probability of ever falling below it (first crossing), time to threshold and final abundance, each with a Monte Carlo standard error or interval. \code{summarise_trajectory()} gives the same quantities by year. \code{summarise_accounting()} reconciles every interval by cohort.
+\code{summarise_pva()} reports the probability of being below the threshold at the horizon, the probability of ever falling below it (first crossing), time to threshold (both as interval counts and as elapsed time using \code{dt}) and final abundance, each with a Monte Carlo standard error or interval. \code{summarise_trajectory()} gives the same quantities by interval. \code{summarise_accounting()} reconciles every interval by cohort.
 }
 \details{
-Proportions carry a binomial Monte Carlo standard error and a 95 percent Wilson interval. The restricted mean time to threshold counts runs that never cross as reaching the horizon. Year \code{t} is the census taken in interval \code{t - 1}; year 0 is the initial census. Both risk functions apply the same year-zero and census selection. Passing the whole run checks every scheduled run and interval, including extinct replicates. A bare census table only identifies runs and times present in that table.
+Proportions carry a binomial Monte Carlo standard error and a 95 percent Wilson interval. The restricted mean time to threshold counts runs that never cross as reaching the horizon.
+
+For backwards compatibility, \code{summarise_trajectory()} labels the integer interval index \code{year} and \code{summarise_pva()} reports interval counts in \code{horizon} and \code{time_to_threshold_*}. Index \code{0} is the initial census (\code{elapsed = 0}); an interval census taken during zero-based interval \code{t} is indexed at \code{t + 1} and reported at the interval endpoint \code{elapsed = (t + 1) * dt}, regardless of where inside the interval the census process runs. When \code{dt} is known (automatically for a \code{pva_run}, or supplied explicitly for a bare census table), \code{summarise_trajectory()} adds \code{dt} and \code{elapsed}, and \code{summarise_pva()} adds \code{dt}, \code{horizon_elapsed} and \code{elapsed_to_threshold_*} (mean, median, restricted mean and restricted MCSE). Both risk functions apply the same initial-census and process selection. Passing the whole run checks every scheduled run and interval, including extinct replicates. A bare census table only identifies runs and times present in that table.
 
 \code{summarise_accounting()} checks each process against the preceding receipt and the running stocks of residents, newborns and introductions. It reports losses by cohort, the expected final stock and the residual (observed minus expected). An interval reconciles only if the receipts join, stocks stay non-negative and each recorded stock agrees with the flows.
 
-\code{summarise_trajectory()} requires finite recorded abundances and accepts a missing metric only alongside \code{n_alive = 0}. Each year reports \code{n_observed} values, their 5th, 25th, 50th, 75th and 95th percentiles, and \code{n_extant} runs with positive abundance (unknown when abundance was not recorded). Cumulative risk counts observed threshold crossings among all runs, including crossings before rescue. \code{summarise_pva()} requires a finite value for every run and interval. For the selected metric, \code{ema} is the mean of replicate minima across the evaluated censuses. The final two columns are \code{ema} and \code{ema_mcse}. The latter is the sample standard deviation of the minima divided by the square root of the replicate count (undefined for a single replicate).
+\code{summarise_trajectory()} requires finite recorded abundances and accepts a missing metric only alongside \code{n_alive = 0}. Each interval reports \code{n_observed} values, their 5th, 25th, 50th, 75th and 95th percentiles, and \code{n_extant} runs with positive abundance (unknown when abundance was not recorded). Cumulative risk counts observed threshold crossings among all runs, including crossings before rescue. \code{summarise_pva()} requires a finite value for every run and interval. For the selected metric, \code{ema} is the mean of replicate minima across the evaluated censuses. The final two columns are \code{ema} and \code{ema_mcse}. The latter is the sample standard deviation of the minima divided by the square root of the replicate count (undefined for a single replicate).
 }
 \value{
-\code{summarise_pva()} returns a one-row data frame, \code{summarise_trajectory()} one row per year, and \code{summarise_accounting()} one row per run and interval with a logical \code{reconciled}.
+\code{summarise_pva()} returns a one-row data frame, \code{summarise_trajectory()} one row per evaluated census interval, and \code{summarise_accounting()} one row per run and interval with a logical \code{reconciled}.
 }
 \examples{
 scenario <- scenario_spec(

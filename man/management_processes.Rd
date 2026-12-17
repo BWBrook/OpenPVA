@@ -54,7 +54,8 @@ assign_process(
   requires = character(),
   params = list(),
   weights = NULL,
-  event = "assigned"
+  event = "assigned",
+  role = NULL
 )
 
 pairing_process(
@@ -100,6 +101,7 @@ mating_process(
 \item{field}{Existing model field to assign, or the numeric field receiving mate identifiers.}
 \item{value}{Scalar to assign, or a function of \code{(rows, pop, state, context, params)} returning one value or one per selected row. Integer fields accept whole, representable doubles. An untyped \code{NA} takes the field's type on fields that support missing values.}
 \item{event}{Name of the assignment count event. Count selection also emits this name with the suffix \code{_shortfall}. The four demographic accounting event names are reserved.}
+\item{role}{Optional lifecycle role for \code{assign_process()}: \code{NULL} (the default, retaining inferred role with \code{"management"} as the usual fallback; for example \code{field = "patch_id"} infers \code{"spatial"}) or one of \code{"environment"}, \code{"demography"}, \code{"spatial"}, \code{"management"}, \code{"survey"}, \code{"census"} and \code{"custom"}. Pass \code{"demography"} when assigning biological transitions such as hatching or maturation.}
 \item{priority}{Pair by identifier order (\code{"id"}), random order (\code{"lottery"}), minimum total within-pair kinship (\code{"kinship"}), or minimum total breeder mean kinship followed by minimum within-pair kinship (\code{"mean_kinship"}).}
 \item{max_kinship}{For either kinship priority, the largest admissible kinship within a pair. The default \code{Inf} admits every pair.}
 \item{by}{Optional population field for mating groups. Partners must share a non-missing value of this field, for example \code{"patch_id"}. The process declares the field as a requirement.}
@@ -108,7 +110,7 @@ mating_process(
 \item{clear}{On a scheduled mating, clear all existing mate records before the draw. With \code{FALSE} only eligible females have their records replaced, so other dams can keep a sire until birth.}
 }
 \description{
-\code{removal_process()} takes individuals out of the population as accounted removals (harvest, culling, capture). \code{ceiling_process()} imposes a hard abundance ceiling by random deaths. \code{introduction_process()} adds individuals (supplementation, release, immigration). \code{pairing_process()} forms monogamous pairs each interval up to a capacity, leaving surplus eligible individuals as unpaired floaters; with unlimited capacity it is a pair (mate) limitation, with finite capacity a territory limit.
+\code{removal_process()} takes individuals out of the population as accounted removals (harvest, culling, capture). \code{ceiling_process()} imposes a hard abundance ceiling by random deaths. \code{introduction_process()} adds individuals (supplementation, release, immigration). \code{assign_process()} updates an existing typed population field for selected individuals (management treatments by default, or biological transitions when classified with \code{role = "demography"}). \code{pairing_process()} forms monogamous pairs each interval up to a capacity, leaving surplus eligible individuals as unpaired floaters; with unlimited capacity it is a pair (mate) limitation, with finite capacity a territory limit.
 }
 \details{
 Count removals, ceilings and assignments choose among eligible positive-weight individuals without replacement, in proportion to the remaining weights at each draw. Marginal inclusion probabilities generally differ from strict probability-proportional-to-size sampling. Assignment and destination callbacks receive the weighted draw order even when every positive-weight animal is selected. Unweighted selection preserves the original draws. The number taken plus its shortfall equals the request, including when all weights are zero. A weighted ceiling can leave the population above capacity. The default assignment events are \code{assigned} and, for counts, \code{assigned_shortfall}.

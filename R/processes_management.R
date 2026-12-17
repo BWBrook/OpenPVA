@@ -199,7 +199,8 @@ assign_process <- function(
     requires = character(),
     params = list(),
     weights = NULL,
-    event = "assigned") {
+    event = "assigned",
+    role = NULL) {
   if (!.is_name(field) || field %in% .reserved_fields) {
     .stop("field must be an existing user-defined population field")
   }
@@ -230,7 +231,7 @@ assign_process <- function(
     params = c(list(field = field, value = value, event = event), selection),
     requires = unique(c(path, attr(count, "requires", exact = TRUE), requires)), writes = path,
     description = "Assign a treatment or state value to selected living individuals.",
-    role = .default_role("management")
+    role = if (is.null(role)) .default_role("management") else role
   )
 }
 

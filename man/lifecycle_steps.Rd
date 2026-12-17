@@ -195,7 +195,8 @@ step_assign(
   when = TRUE,
   enabled = TRUE,
   requires = character(),
-  uses = NULL
+  uses = NULL,
+  role = NULL
 )
 
 step_census(
@@ -241,8 +242,8 @@ step_process(model, process, enabled = TRUE, when = TRUE, uses = NULL)
 \item{require_mate}{Whether a female needs a mate to breed.}
 \item{newborn_fields}{Named list of newborn values for custom fields, overriding the model's \code{fields} defaults, or a function as for \code{\link{reproduction_process}()}.}
 \item{inherit}{Custom fields copied from each mother to her offspring.}
-\item{transition}{Square matrix of movement probabilities with patch names on rows and columns; every eligible individual moves by its row.}
-\item{destination}{Rule giving each individual's destination patch, as an alternative to a transition matrix.}
+\item{transition}{Square matrix of movement probabilities with patch names on rows and columns, resolved at compile time; every eligible individual moves by its row.}
+\item{destination}{Rule giving each individual's destination patch, as an alternative to a static transition matrix. Use a callback reading \code{state$globals} (with \code{requires} and \code{uses = character()}) when movement matrices vary during a run.}
 \item{patches}{Patch identifiers, needed with a destination rule.}
 \item{count}{Number of individuals to move, remove, introduce or assign in the interval.}
 \item{detection}{Per-individual detection probability.}
@@ -252,6 +253,7 @@ step_process(model, process, enabled = TRUE, when = TRUE, uses = NULL)
 \item{source}{Label stored with the introduction event.}
 \item{value}{Value to assign: a constant, a formula evaluated for the selected individuals, or a function.}
 \item{event}{Name of the event that counts assigned individuals.}
+\item{role}{Optional lifecycle role for \code{step_assign()}: \code{NULL} (the default, retaining inferred role with \code{"management"} as the usual fallback) or one of the seven roles accepted by \code{\link{pva_process}()}, such as \code{"demography"} for biological hatching or maturation.}
 \item{metrics}{Census metrics: a named list of formulas, each giving one number or a condition to count (\code{list(n_alive = ~ N, adult_females = ~ sex == "F" & age >= 2)}); one formula returning a named vector; or a function as for \code{\link{census_process}()}. \code{NULL} reports \code{n_alive}, \code{n_female} and \code{n_male}.}
 \item{process}{Any \code{pva_process}: the output of an OpenPVA constructor or of \code{\link{pva_process}()}. A deterministic factory of one argument, \code{params}, returning a process is called once per enabled step with the scenario's bound parameters.}
 }

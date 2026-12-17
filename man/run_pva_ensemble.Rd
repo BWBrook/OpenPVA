@@ -43,7 +43,7 @@ With a model as \code{build}, a design cell that is \code{NA} leaves the paramet
 A shared seed gives the rows the same replicate streams at the start of every run. Environmental draws and demography share one stream, so rows whose trajectories diverge then consume it differently: pairing removes between-row seed noise but does not hold the environmental sequence fixed.
 }
 \value{
-A data frame of class \code{pva_ensemble}: the design rows, \code{member}, \code{member_seed} and the summary columns. Provenance is attached as an attribute. \code{\link[=plot.pva_ensemble]{plot()}} contrasts the members.
+A data frame of class \code{pva_ensemble}: the design rows, \code{member}, \code{member_seed} and the summary columns. Any summary column whose name collides with a design or metadata column is prefixed with \code{summary.} (and colliding metadata columns with \code{ensemble.}) so column names stay unique and design provenance is preserved. Provenance is attached as an attribute. \code{\link[=plot.pva_ensemble]{plot()}} contrasts the members.
 }
 \examples{
 design <- expand.grid(survival = c(0.7, 0.9), harvest = c(0, 2))
