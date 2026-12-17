@@ -91,26 +91,48 @@
   out
 }
 
+.resolve_dt <- function(result, dt = NULL) {
+  if (!is.null(dt)) {
+    if (!is.numeric(dt) || length(dt) != 1L || !is.finite(dt) || dt <= 0) {
+      .stop("dt must be NULL or one positive number")
+    }
+    return(as.numeric(dt))
+  }
+  if (inherits(result, "pva_run") && !is.null(result$scenario$dt)) {
+    val <- result$scenario$dt
+    if (!is.numeric(val) || length(val) != 1L || !is.finite(val) || val <= 0) {
+      .stop("result$scenario$dt must be one positive number")
+    }
+    return(as.numeric(val))
+  }
+  NA_real_
+}
+
 summarise_pva <- function(
     result,
     metric = "n_alive",
     threshold = 1,
     process_name = NULL,
     include_initial = NULL,
-    occurrence = NULL) {
+    occurrence = NULL,
+    dt = NULL) {
   if (!is.numeric(threshold) || length(threshold) != 1L || is.na(threshold)) {
     .stop("threshold must be one number")
   }
+  step_dt <- .resolve_dt(result, dt)
   census <- .census_matrix(result, metric, process_name, include_initial, occurrence)
   values <- census$values
   n_runs <- nrow(values)
   horizon <- census$years[[length(census$years)]]
+  horizon_elapsed <- if (is.na(step_dt)) NA_real_ else horizon * step_dt
   below <- values < threshold
   final <- values[, ncol(values)]
   minima <- apply(values, 1L, min)
   ever <- rowSums(below) > 0
   first <- ifelse(ever, census$years[max.col(below, ties.method = "first")], NA_integer_)
   restricted <- ifelse(ever, first, horizon)
+  first_elapsed <- first * step_dt
+  restricted_elapsed <- restricted * step_dt
   quantiles <- stats::quantile(final, c(0.05, 0.25, 0.5, 0.75, 0.95), names = FALSE)
   mcse <- function(x) if (length(x) > 1L) stats::sd(x) / sqrt(length(x)) else NA_real_
   as.data.frame(c(
@@ -120,7 +142,9 @@ summarise_pva <- function(
       census_occurrence = census$occurrence,
       threshold = threshold,
       n_runs = n_runs,
-      horizon = horizon
+      horizon = horizon,
+      dt = step_dt,
+      horizon_elapsed = horizon_elapsed
     ),
     .proportion_summary(final < threshold, "p_below_at_horizon"),
     .proportion_summary(ever, "p_ever_below"),
@@ -129,6 +153,10 @@ summarise_pva <- function(
       time_to_threshold_median = if (any(ever)) stats::median(first[ever]) else NA_real_,
       time_to_threshold_restricted_mean = mean(restricted),
       time_to_threshold_restricted_mcse = mcse(restricted),
+      elapsed_to_threshold_mean = if (!is.na(step_dt) && any(ever)) mean(first_elapsed[ever]) else NA_real_,
+      elapsed_to_threshold_median = if (!is.na(step_dt) && any(ever)) stats::median(first_elapsed[ever]) else NA_real_,
+      elapsed_to_threshold_restricted_mean = if (!is.na(step_dt)) mean(restricted_elapsed) else NA_real_,
+      elapsed_to_threshold_restricted_mcse = if (!is.na(step_dt)) mcse(restricted_elapsed) else NA_real_,
       final_mean = mean(final),
       final_mcse = mcse(final),
       final_q05 = quantiles[[1L]],
@@ -148,10 +176,12 @@ summarise_trajectory <- function(
     threshold = 1,
     process_name = NULL,
     include_initial = NULL,
-    occurrence = NULL) {
+    occurrence = NULL,
+    dt = NULL) {
   if (!is.numeric(threshold) || length(threshold) != 1L || is.na(threshold)) {
     .stop("threshold must be one number")
   }
+  step_dt <- .resolve_dt(result, dt)
   census <- .census_matrix(result, metric, process_name, include_initial, occurrence,
                            allow_extinct = TRUE)
   values <- census$values
@@ -170,8 +200,11 @@ summarise_trajectory <- function(
   prevalence <- colMeans(below, na.rm = TRUE)
   centre[n_observed == 0L] <- prevalence[n_observed == 0L] <- NA_real_
   interval <- .wilson(p_ever, n_runs)
+  elapsed <- if (is.na(step_dt)) rep.int(NA_real_, length(census$years)) else census$years * step_dt
   data.frame(
     year = census$years,
+    dt = rep.int(step_dt, length(census$years)),
+    elapsed = elapsed,
     metric = metric,
     census_process = census$process_name,
     census_occurrence = census$occurrence,
@@ -356,12 +389,22 @@ run_pva_ensemble <- function(
   })
   sizes <- vapply(summaries, nrow, integer(1))
   index <- rep(seq_len(n_members), sizes)
-  out <- cbind(
-    design[index, , drop = FALSE],
-    member = index,
-    member_seed = member_seeds[index],
-    .rbind_frames(summaries)
-  )
+  design_rows <- design[index, , drop = FALSE]
+  meta_cols <- data.frame(member = index, member_seed = member_seeds[index])
+  taken <- names(design_rows)
+  for (i in which(names(meta_cols) %in% taken)) {
+    name <- paste0("ensemble.", names(meta_cols)[i])
+    while (name %in% c(taken, names(meta_cols))) name <- paste0("ensemble.", name)
+    names(meta_cols)[i] <- name
+  }
+  taken <- c(taken, names(meta_cols))
+  summary_rows <- .rbind_frames(summaries)
+  for (i in which(names(summary_rows) %in% taken)) {
+    name <- paste0("summary.", names(summary_rows)[i])
+    while (name %in% c(taken, names(summary_rows))) name <- paste0("summary.", name)
+    names(summary_rows)[i] <- name
+  }
+  out <- cbind(design_rows, meta_cols, summary_rows)
   rownames(out) <- NULL
   class(out) <- c("pva_ensemble", "data.frame")
   attr(out, "provenance") <- list(

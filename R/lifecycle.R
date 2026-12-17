@@ -502,21 +502,22 @@ format_lifecycle <- function(x, format = c("text", "mermaid", "dot"), state = NU
   graphics::polygon(xs, ys, col = col, border = NA)
 }
 
-.draw_pill_label <- function(x, y, label, col, cex = 0.68) {
+.draw_pill_label <- function(x, y, label, col, cex = 0.66) {
   w <- graphics::strwidth(label, cex = cex, font = 3)
   h <- graphics::strheight(label, cex = cex, font = 3)
   pad_x <- 0.85
-  pad_y <- 0.75
+  pad_y <- 0.65
   graphics::rect(
     x - w / 2 - pad_x, y - h / 2 - pad_y,
     x + w / 2 + pad_x, y + h / 2 + pad_y,
-    col = grDevices::adjustcolor("white", alpha.f = 0.90),
+    col = grDevices::adjustcolor("white", alpha.f = 0.92),
     border = NA
   )
   graphics::text(x, y, label, cex = cex, col = col, font = 3)
 }
 
-.draw_bezier <- function(x0, y0, cx, cy, x1, y1, col, lty = 1, lwd = 1.5, arrow = TRUE) {
+.draw_bezier <- function(x0, y0, cx, cy, x1, y1, col, lty = 1, lwd = 1.5, arrow = TRUE,
+                         label_t = 0.5) {
   t <- seq(0, 1, length.out = 36L)
   bx <- (1 - t)^2 * x0 + 2 * (1 - t) * t * cx + t^2 * x1
   by <- (1 - t)^2 * y0 + 2 * (1 - t) * t * cy + t^2 * y1
@@ -526,12 +527,184 @@ format_lifecycle <- function(x, format = c("text", "mermaid", "dot"), state = NU
     graphics::arrows(bx[n - 1L], by[n - 1L], bx[n], by[n],
                      length = 0.08, angle = 24, col = col, lwd = lwd)
   }
-  c(x = bx[18L], y = by[18L])
+  idx <- max(1L, min(length(bx), as.integer(round(1 + label_t * (length(bx) - 1L)))))
+  list(x = bx[idx], y = by[idx], bx = bx, by = by)
+}
+
+.format_dt <- function(dt) {
+  short <- sprintf("%.4g", dt)
+  if (abs(as.numeric(short) - dt) <= 1e-12 * max(1, abs(dt))) return(short)
+  if (dt > 0 && dt < 1) {
+    denom <- round(1 / dt)
+    if (denom >= 2 && denom <= 366 && abs(dt - 1 / denom) <= 1e-12) {
+      return(sprintf("1/%d", as.integer(denom)))
+    }
+  }
+  short
 }
 
 .trunc_label <- function(text, width) {
   if (nchar(text) <= width) return(text)
   paste0(substr(text, 1L, max(1L, width - 3L)), "...")
+}
+
+.trunc_to_width <- function(text, max_w, cex, font) {
+  if (!nzchar(text) || max_w <= 0) return("")
+  if (graphics::strwidth(text, cex = cex, font = font) <= max_w) return(text)
+  if (graphics::strwidth("...", cex = cex, font = font) >= max_w) {
+    first <- substr(text, 1L, 1L)
+    return(if (graphics::strwidth(first, cex = cex, font = font) <= max_w) first else "")
+  }
+  lo <- 1L
+  hi <- nchar(text)
+  best <- 0L
+  while (lo <= hi) {
+    mid <- (lo + hi) %/% 2L
+    cand <- paste0(substr(text, 1L, mid), "...")
+    if (graphics::strwidth(cand, cex = cex, font = font) <= max_w) {
+      best <- mid
+      lo <- mid + 1L
+    } else {
+      hi <- mid - 1L
+    }
+  }
+  if (best > 0L) paste0(substr(text, 1L, best), "...") else "..."
+}
+
+.fit_box_label <- function(text, max_w, cex = 0.85, font = 2L, max_lines = 2L) {
+  if (!nzchar(text) || max_w <= 0) {
+    return(list(label = "", lines = 1L, cex = cex))
+  }
+  w1 <- graphics::strwidth(text, cex = cex, font = font)
+  if (w1 <= max_w) {
+    return(list(label = text, lines = 1L, cex = cex))
+  }
+  min_one_cex <- cex * 0.82
+  if (w1 * (min_one_cex / cex) <= max_w) {
+    return(list(label = text, lines = 1L, cex = max(min_one_cex, cex * (max_w / w1) * 0.98)))
+  }
+  if (max_lines >= 2L) {
+    seps <- gregexpr("[_ -]", text)[[1L]]
+    seps <- seps[seps > 1L & seps < nchar(text)]
+    if (length(seps)) {
+      cex2 <- min(cex, 0.78)
+      best_w <- Inf
+      best_pair <- NULL
+      for (pos in seps) {
+        ch <- substr(text, pos, pos)
+        l1 <- if (ch == " ") substr(text, 1L, pos - 1L) else substr(text, 1L, pos)
+        l2 <- substr(text, pos + 1L, nchar(text))
+        if (!nzchar(l1) || !nzchar(l2)) next
+        mw <- max(
+          graphics::strwidth(l1, cex = cex2, font = font),
+          graphics::strwidth(l2, cex = cex2, font = font)
+        )
+        if (mw < best_w) {
+          best_w <- mw
+          best_pair <- c(l1, l2)
+        }
+      }
+      if (!is.null(best_pair)) {
+        min_two_cex <- 0.56
+        if (best_w <= max_w) {
+          return(list(label = paste(best_pair, collapse = "\n"), lines = 2L, cex = cex2))
+        }
+        scaled <- cex2 * (max_w / best_w) * 0.98
+        if (scaled >= min_two_cex) {
+          return(list(label = paste(best_pair, collapse = "\n"), lines = 2L, cex = scaled))
+        }
+        l1 <- .trunc_to_width(best_pair[[1L]], max_w, min_two_cex, font)
+        l2 <- .trunc_to_width(best_pair[[2L]], max_w, min_two_cex, font)
+        return(list(label = paste(c(l1, l2), collapse = "\n"), lines = 2L, cex = min_two_cex))
+      }
+    }
+  }
+  min_cex <- if (max_lines >= 2L) 0.62 else max(0.54, cex * 0.82)
+  if (w1 * (min_cex / cex) <= max_w) {
+    return(list(label = text, lines = 1L, cex = max(min_cex, cex * (max_w / w1) * 0.98)))
+  }
+  list(label = .trunc_to_width(text, max_w, min_cex, font), lines = 1L, cex = min_cex)
+}
+
+.place_pill_labels <- function(pills, cex = 0.66) {
+  if (!length(pills)) return(pills)
+  placed <- list()
+  pad_x <- 0.85
+  pad_y <- 0.65
+  margin <- 0.55
+  overlaps <- function(x, y, w, h) {
+    for (p in placed) {
+      if (abs(x - p$x) < (w + p$w) / 2 + margin &&
+          abs(y - p$y) < (h + p$h) / 2 + margin) {
+        return(TRUE)
+      }
+    }
+    FALSE
+  }
+  overlap_area <- function(x, y, w, h) {
+    area <- 0
+    for (p in placed) {
+      ox <- max(0, (w + p$w) / 2 + margin - abs(x - p$x))
+      oy <- max(0, (h + p$h) / 2 + margin - abs(y - p$y))
+      area <- area + ox * oy
+    }
+    area
+  }
+  for (k in seq_along(pills)) {
+    item <- pills[[k]]
+    w <- graphics::strwidth(item$label, cex = cex, font = 3) + 2 * pad_x
+    h <- graphics::strheight(item$label, cex = cex, font = 3) + 2 * pad_y
+    lo_x <- w / 2 + 1.5
+    hi_x <- 98.5 - w / 2
+    clamp_x <- function(xv) if (lo_x >= hi_x) 50 else min(max(xv, lo_x), hi_x)
+    lo_y <- item$ymin + h / 2
+    hi_y <- item$ymax - h / 2
+    clamp_y <- function(yv) if (lo_y >= hi_y) (item$ymin + item$ymax) / 2 else min(max(yv, lo_y), hi_y)
+
+    x0 <- clamp_x(item$x)
+    y0 <- clamp_y(item$y)
+    cand_x <- x0
+    cand_y <- y0
+    if (!is.null(item$bx) && !is.null(item$by)) {
+      idx <- unique(as.integer(round(seq(7L, length(item$bx) - 6L, length.out = 9L))))
+      cand_x <- c(cand_x, vapply(item$bx[idx], clamp_x, numeric(1)))
+      cand_y <- c(cand_y, vapply(item$by[idx], clamp_y, numeric(1)))
+    }
+    dy <- max(h + margin, 2.8)
+    for (mult in c(1, -1, 2, -2, 3, -3)) {
+      cand_x <- c(cand_x, x0)
+      cand_y <- c(cand_y, clamp_y(y0 + mult * dy))
+    }
+    dx <- max(w * 0.65, 5.5)
+    for (sx in c(1, -1)) {
+      for (sy in c(0, 1, -1, 2, -2)) {
+        cand_x <- c(cand_x, clamp_x(x0 + sx * dx))
+        cand_y <- c(cand_y, clamp_y(y0 + sy * dy))
+      }
+    }
+    best_i <- 1L
+    best_score <- Inf
+    for (i in seq_along(cand_x)) {
+      if (!overlaps(cand_x[[i]], cand_y[[i]], w, h)) {
+        best_i <- i
+        best_score <- 0
+        break
+      }
+      sc <- overlap_area(cand_x[[i]], cand_y[[i]], w, h) +
+        0.01 * (abs(cand_x[[i]] - x0) + abs(cand_y[[i]] - y0))
+      if (sc < best_score) {
+        best_score <- sc
+        best_i <- i
+      }
+    }
+    item$x <- cand_x[[best_i]]
+    item$y <- cand_y[[best_i]]
+    item$w <- w
+    item$h <- h
+    pills[[k]] <- item
+    placed[[length(placed) + 1L]] <- item
+  }
+  pills
 }
 
 plot.pva_lifecycle <- function(x, show_flows = TRUE, main = NULL, ...) {
@@ -661,7 +834,7 @@ plot.pva_lifecycle <- function(x, show_flows = TRUE, main = NULL, ...) {
   }
 
   # 2. Cycle-return loop arrow (closes the interval back to step 1)
-  dt_lbl <- if (!is.na(meta$dt)) sprintf("next interval (t + %g)", meta$dt) else "next interval"
+  dt_lbl <- if (!is.na(meta$dt)) sprintf("next interval (t + %s)", .format_dt(meta$dt)) else "next interval"
   loop_col <- "#7D919A"
   if (!two_row) {
     y_bot <- cy[1L] - box_h / 2 - 11
@@ -692,13 +865,22 @@ plot.pva_lifecycle <- function(x, show_flows = TRUE, main = NULL, ...) {
                    srt = 90, cex = 0.72, col = "#5B6F78", font = 3)
   }
 
-  # 3. Data-flow dependency arcs (drawn behind text labels, cleanly offset)
+  # 3. Data-flow dependency arcs (draw all curves first, then deconflicted pill labels)
   if (draw_flows && is.data.frame(edges) && nrow(edges)) {
     # Collapse parallel edges between the same (from_step, to_step, kind) pair
     keys <- paste(edges$from_step, edges$to_step, edges$kind, sep = ":")
     uniq <- unique(keys)
+    # Count cross-row flows upfront to stagger label anchors cleanly across the central channel
+    n_mid <- if (two_row) {
+      sum(vapply(uniq, function(u) {
+        idx <- match(u, keys)
+        row_id[edges$from_step[[idx]]] != row_id[edges$to_step[[idx]]]
+      }, logical(1)))
+    } else 0L
+    mid_ts <- if (n_mid <= 1L) 0.5 else seq(0.28, 0.72, length.out = min(n_mid, 5L))
     # Track arc index per zone so multiple arcs stack gracefully without collision
     zone_counts <- list(top = 0L, mid = 0L, bot = 0L)
+    pills <- list()
     for (u in uniq) {
       sub_e <- edges[keys == u, , drop = FALSE]
       s <- sub_e$from_step[[1L]]
@@ -713,10 +895,13 @@ plot.pva_lifecycle <- function(x, show_flows = TRUE, main = NULL, ...) {
         lift <- 12 + 8 * (zone_counts$top - 1L)
         y_edge <- cy[1L] + box_h / 2 + 0.5
         mid <- .draw_bezier(
-          cx[s], y_edge, (cx[s] + cx[t_idx]) / 2, y_edge + lift,
+          cx[s], y_edge, (cx[s] + cx[t_idx]) / 2, min(97, y_edge + lift),
           cx[t_idx], y_edge, col = fcol, lty = if (carry) 3 else 2, lwd = 1.45
         )
-        .draw_pill_label(mid["x"], mid["y"] + 1.8, .trunc_label(lbl, 24L), col = fcol)
+        pills[[length(pills) + 1L]] <- list(
+          x = mid$x, y = mid$y + 1.8, label = .trunc_label(lbl, 24L), col = fcol,
+          ymin = y_edge + 1.8, ymax = 97.5, bx = NULL, by = NULL
+        )
       } else if (row_id[s] == 1L && row_id[t_idx] == 1L) {
         zone_counts$top <- zone_counts$top + 1L
         lift <- 9 + 6.5 * (zone_counts$top - 1L)
@@ -725,28 +910,44 @@ plot.pva_lifecycle <- function(x, show_flows = TRUE, main = NULL, ...) {
           cx[s], y_edge, (cx[s] + cx[t_idx]) / 2, min(97, y_edge + lift),
           cx[t_idx], y_edge, col = fcol, lty = if (carry) 3 else 2, lwd = 1.45
         )
-        .draw_pill_label(mid["x"], mid["y"] + 1.8, .trunc_label(lbl, 24L), col = fcol)
+        pills[[length(pills) + 1L]] <- list(
+          x = mid$x, y = mid$y + 1.8, label = .trunc_label(lbl, 24L), col = fcol,
+          ymin = y_edge + 1.8, ymax = 97.5, bx = NULL, by = NULL
+        )
       } else if (row_id[s] == 2L && row_id[t_idx] == 2L) {
         zone_counts$bot <- zone_counts$bot + 1L
         drop <- 9 + 6.5 * (zone_counts$bot - 1L)
         y_edge <- cy[s] - box_h / 2 - 0.5
         mid <- .draw_bezier(
-          cx[s], y_edge, (cx[s] + cx[t_idx]) / 2, max(12, y_edge - drop),
+          cx[s], y_edge, (cx[s] + cx[t_idx]) / 2, max(10, y_edge - drop),
           cx[t_idx], y_edge, col = fcol, lty = if (carry) 3 else 2, lwd = 1.45
         )
-        .draw_pill_label(mid["x"], mid["y"] - 1.9, .trunc_label(lbl, 24L), col = fcol)
+        pills[[length(pills) + 1L]] <- list(
+          x = mid$x, y = mid$y - 1.9, label = .trunc_label(lbl, 24L), col = fcol,
+          ymin = 7.5, ymax = y_edge - 1.8, bx = NULL, by = NULL
+        )
       } else {
-        # Cross-row flow through the clean central channel between y = 39 and y = 61
+        # Cross-row flow through the central channel between y = 39 and y = 61
         zone_counts$mid <- zone_counts$mid + 1L
         y_start <- if (row_id[s] == 1L) cy[s] - box_h / 2 - 0.5 else cy[s] + box_h / 2 + 0.5
         y_end <- if (row_id[t_idx] == 1L) cy[t_idx] - box_h / 2 - 0.5 else cy[t_idx] + box_h / 2 + 0.5
-        x_shift <- ((zone_counts$mid %% 2L) * 2L - 1L) * (4.5 * ceiling(zone_counts$mid / 2))
+        x_shift <- ((zone_counts$mid %% 2L) * 2L - 1L) * min(11, 3.8 * ceiling(zone_counts$mid / 2))
+        ctrl_x <- min(max((cx[s] + cx[t_idx]) / 2 + x_shift, 6), 94)
+        lbl_t <- mid_ts[((zone_counts$mid - 1L) %% length(mid_ts)) + 1L]
         mid <- .draw_bezier(
-          cx[s], y_start, (cx[s] + cx[t_idx]) / 2 + x_shift, 50,
-          cx[t_idx], y_end, col = fcol, lty = if (carry) 3 else 2, lwd = 1.45
+          cx[s], y_start, ctrl_x, 50,
+          cx[t_idx], y_end, col = fcol, lty = if (carry) 3 else 2, lwd = 1.45,
+          label_t = lbl_t
         )
-        .draw_pill_label(mid["x"], mid["y"], .trunc_label(lbl, 22L), col = fcol)
+        pills[[length(pills) + 1L]] <- list(
+          x = mid$x, y = mid$y, label = .trunc_label(lbl, 22L), col = fcol,
+          ymin = 41.2, ymax = 58.8, bx = mid$bx, by = mid$by
+        )
       }
+    }
+    pills <- .place_pill_labels(pills, cex = 0.66)
+    for (p in pills) {
+      .draw_pill_label(p$x, p$y, p$label, col = p$col, cex = 0.66)
     }
   }
 
@@ -764,15 +965,26 @@ plot.pva_lifecycle <- function(x, show_flows = TRUE, main = NULL, ...) {
     bar_h <- 4.5
     .draw_top_bar(x0, y1 - bar_h, x1, y1, r = 1.6, col = pal$stroke)
     .draw_rounded_box(x0, y0, x1, y1, r = 1.6, col = NA, border = pal$stroke, lwd = 1.8)
-    graphics::text(x0 + 1.3, y1 - bar_h / 2, sprintf("%d", interval$step[[i]]),
+    step_lbl <- sprintf("%d", interval$step[[i]])
+    graphics::text(x0 + 1.1, y1 - bar_h / 2, step_lbl,
                    adj = c(0, 0.5), cex = 0.72, font = 2, col = "white")
-    graphics::text(x1 - 1.2, y1 - bar_h / 2, pal$label,
-                   adj = c(1, 0.5), cex = 0.62, col = "#F2F7F8")
+    step_w <- graphics::strwidth(step_lbl, cex = 0.72, font = 2)
+    role_avail <- box_w - step_w - 2.6
+    if (role_avail > 1.5) {
+      role_w <- graphics::strwidth(pal$label, cex = 0.62)
+      role_cex <- if (role_w <= role_avail) 0.62 else 0.62 * (role_avail / role_w) * 0.96
+      if (role_cex >= 0.44) {
+        graphics::text(x1 - 1.0, y1 - bar_h / 2, pal$label,
+                       adj = c(1, 0.5), cex = role_cex, col = "#F2F7F8")
+      }
+    }
 
-    # Process name centered
-    max_chars <- max(10L, floor(box_w * 1.15))
-    graphics::text(cx[i], cy[i] + 1.0, .trunc_label(interval$name[[i]], max_chars),
-                   cex = 0.85, font = 2, col = pal$text)
+    # Process name centered, wrapping onto two lines before truncating
+    inner_w <- max(0.5, box_w - 1.6)
+    title_fit <- .fit_box_label(interval$name[[i]], inner_w, cex = 0.85, font = 2L, max_lines = 2L)
+    title_y <- if (title_fit$lines == 2L) cy[i] + 0.1 else cy[i] + 0.7
+    graphics::text(cx[i], title_y, title_fit$label,
+                   cex = title_fit$cex, font = 2, col = pal$text)
 
     # Concise field-effect subtitle
     tag <- if (nzchar(interval$creates[[i]])) {
@@ -789,8 +1001,10 @@ plot.pva_lifecycle <- function(x, show_flows = TRUE, main = NULL, ...) {
     } else {
       "observer"
     }
-    graphics::text(cx[i], cy[i] - 4.3, .trunc_label(tag, max_chars + 5L),
-                   cex = 0.67, col = "#4A616A")
+    sub_fit <- .fit_box_label(tag, inner_w, cex = 0.66, font = 1L, max_lines = 1L)
+    sub_y <- if (title_fit$lines == 2L) cy[i] - 5.9 else cy[i] - 4.8
+    graphics::text(cx[i], sub_y, sub_fit$label,
+                   cex = sub_fit$cex, col = "#4A616A")
   }
 
   # 5. Compact bottom role legend (only roles actually present)

@@ -230,9 +230,10 @@ cubs(mothers = 1:2, pop = pop, state = NULL, context = NULL, params = NULL))"
       event = r"(Name of the assignment count event. Count selection also emits this name with the suffix \code{_shortfall}. The four demographic accounting event names are reserved.)",
       clear = r"(On a scheduled mating, clear all existing mate records before the draw. With \code{FALSE} only eligible females have their records replaced, so other dams can keep a sire until birth.)",
       male_capacity = r"(Maximum matings per eligible positive-weight male per event. Supply a non-negative integer, \code{Inf}, or a function of \code{(state, context, params)} returning either.)",
-      field = "Existing model field to assign, or the numeric field receiving mate identifiers."
+      field = "Existing model field to assign, or the numeric field receiving mate identifiers.",
+      role = r"(Optional lifecycle role for \code{assign_process()}: \code{NULL} (the default, retaining inferred role with \code{"management"} as the usual fallback; for example \code{field = "patch_id"} infers \code{"spatial"}) or one of \code{"environment"}, \code{"demography"}, \code{"spatial"}, \code{"management"}, \code{"survey"}, \code{"census"} and \code{"custom"}. Pass \code{"demography"} when assigning biological transitions such as hatching or maturation.)"
     ),
-    description = r"(\code{removal_process()} takes individuals out of the population as accounted removals (harvest, culling, capture). \code{ceiling_process()} imposes a hard abundance ceiling by random deaths. \code{introduction_process()} adds individuals (supplementation, release, immigration). \code{pairing_process()} forms monogamous pairs each interval up to a capacity, leaving surplus eligible individuals as unpaired floaters; with unlimited capacity it is a pair (mate) limitation, with finite capacity a territory limit.)",
+    description = r"(\code{removal_process()} takes individuals out of the population as accounted removals (harvest, culling, capture). \code{ceiling_process()} imposes a hard abundance ceiling by random deaths. \code{introduction_process()} adds individuals (supplementation, release, immigration). \code{assign_process()} updates an existing typed population field for selected individuals (management treatments by default, or biological transitions when classified with \code{role = "demography"}). \code{pairing_process()} forms monogamous pairs each interval up to a capacity, leaving surplus eligible individuals as unpaired floaters; with unlimited capacity it is a pair (mate) limitation, with finite capacity a territory limit.)",
     details = r"(Count removals, ceilings and assignments choose among eligible positive-weight individuals without replacement, in proportion to the remaining weights at each draw. Marginal inclusion probabilities generally differ from strict probability-proportional-to-size sampling. Assignment and destination callbacks receive the weighted draw order even when every positive-weight animal is selected. Unweighted selection preserves the original draws. The number taken plus its shortfall equals the request, including when all weights are zero. A weighted ceiling can leave the population above capacity. The default assignment events are \code{assigned} and, for counts, \code{assigned_shortfall}.
 
 On scheduled occasions \code{mating_process()} writes a sire ID to each mated female. With the default \code{clear = TRUE} it first clears the entire mate field. Positive male weights govern draws among sires with remaining capacity. With unlimited capacity, draws are independent with replacement. A finite limit bounds each male's matings, and partners must share their group when \code{by} is set. Skipping an occasion preserves the field. The events \code{mated_females} and \code{unmated_females} count eligible females with and without a new mate. Both counts are zero on a skipped occasion. Use \code{mate_from_field()} at birth.
@@ -361,14 +362,24 @@ execute_processes(state, list(climate), time = 1)$state$globals)"
     ),
     arguments = list(
       capacity = "Abundance at which the feedback reaches its reference strength.",
-      growth = "Low-density growth multiplier (at least 1) that the feedback offsets at capacity."
+      growth = "Vital-rate reduction factor (at least 1) reached at capacity; both smooth multipliers equal 1 / growth when n == capacity."
     ),
-    description = r"(Multipliers in (0, 1] for a vital rate. \code{ceiling_density_multiplier()} is 1 up to capacity and \code{capacity / n} above it. \code{beverton_holt_multiplier()} is \code{1 / (1 + (growth - 1) n / capacity)} and \code{ricker_multiplier()} is \code{growth^(-n / capacity)}; both equal \code{1 / growth} at capacity, so a rate that supports growth \code{growth} at low density gives zero growth at capacity.)",
+    description = r"(Multipliers in (0, 1] for a vital rate. \code{ceiling_density_multiplier()} is 1 up to capacity and \code{capacity / n} above it. \code{beverton_holt_multiplier()} is \code{1 / (1 + (growth - 1) n / capacity)} and \code{ricker_multiplier()} is \code{growth^(-n / capacity)}; both equal \code{1 / growth} at capacity.)",
+    details = r"(The \code{growth} argument defines the factor by which the \emph{affected vital rate} is divided at \code{n = capacity}. How that translates into population-level replacement (\eqn{\lambda = 1}) depends on where the multiplier enters the life cycle.
+
+When a common multiplier scales all fertilities (or newborn recruitment), the net reproductive rate \eqn{R_0} scales linearly with the multiplier: exact replacement at capacity (\eqn{R_0(K) = 1}, \eqn{\lambda(K) = 1}) requires \code{growth = R0} (for \eqn{R_0 > 1}) in both iteroparous and age- or stage-structured populations. By contrast, passing the per-interval growth factor \eqn{\lambda} gives replacement at capacity only in a semelparous single-interval life cycle with no adult survival carryover (where \eqn{R_0 = \lambda}); whenever adult survival is positive or generation time exceeds one model interval, \eqn{R_0 > \lambda > 1} and dividing fertility by per-interval \eqn{\lambda} leaves positive growth at capacity. Passing an annualised growth factor \eqn{\lambda^{1/\Delta t}} likewise departs from replacement whenever mean generation time differs from one year: it leaves \eqn{\lambda(K) > 1} when generation time exceeds one year and drives \eqn{\lambda(K) < 1} when generation time is shorter than one year. When a multiplier acts on survival across multiple transitions (or on only part of fertility), calibrate \code{growth} directly with \code{\link{life_table_metrics}()}.)",
     value = "A numeric vector of multipliers.",
     examples = r"(n <- c(0, 50, 100, 200)
 beverton_holt_multiplier(n, capacity = 100, growth = 1.5)
 ricker_multiplier(n, capacity = 100, growth = 1.5)
-ceiling_density_multiplier(n, capacity = 100))"
+ceiling_density_multiplier(n, capacity = 100)
+
+# Delayed reproduction: uniform fertility feedback needs R0, not annual lambda
+pulse <- function(d) life_table_metrics(c(1, 1, 0), c(0, 0, 4 * d),
+                                        timing = "post_breeding", plus_group = FALSE)
+low <- pulse(1)  # lambda = 2, R0 = 4
+pulse(beverton_holt_multiplier(100, 100, low$lambda))$lambda  # sqrt(2) > 1
+pulse(beverton_holt_multiplier(100, 100, low$R0))$lambda      # 1 (replacement))"
   ),
   inbreeding = list(
     title = "Pedigree summaries and inbreeding depression",
@@ -451,15 +462,18 @@ all(summarise_accounting(run)$reconciled))"
     title = "Viability, trajectory and accounting summaries",
     functions = c("summarise_pva", "summarise_trajectory", "summarise_accounting"),
     arguments = list(
-      result = r"(A \code{pva_run} from \code{\link{run_scenario}} (or its census data frame). \code{summarise_accounting()} also accepts the result of \code{\link{execute_processes}} or a bare accounting data frame.)"
+      result = r"(A \code{pva_run} from \code{\link{run_scenario}} (or its census data frame). \code{summarise_accounting()} also accepts the result of \code{\link{execute_processes}} or a bare accounting data frame.)",
+      dt = r"(Optional positive interval duration used to compute elapsed-time columns. Defaults to \code{result$scenario$dt} when \code{result} is a \code{pva_run}, and \code{NA_real_} for a bare census data frame.)"
     ),
-    description = r"(\code{summarise_pva()} reports the probability of being below the threshold at the horizon, the probability of ever falling below it (first crossing), time to threshold and final abundance, each with a Monte Carlo standard error or interval. \code{summarise_trajectory()} gives the same quantities by year. \code{summarise_accounting()} reconciles every interval by cohort.)",
-    details = r"(Proportions carry a binomial Monte Carlo standard error and a 95 percent Wilson interval. The restricted mean time to threshold counts runs that never cross as reaching the horizon. Year \code{t} is the census taken in interval \code{t - 1}; year 0 is the initial census. Both risk functions apply the same year-zero and census selection. Passing the whole run checks every scheduled run and interval, including extinct replicates. A bare census table only identifies runs and times present in that table.
+    description = r"(\code{summarise_pva()} reports the probability of being below the threshold at the horizon, the probability of ever falling below it (first crossing), time to threshold (both as interval counts and as elapsed time using \code{dt}) and final abundance, each with a Monte Carlo standard error or interval. \code{summarise_trajectory()} gives the same quantities by interval. \code{summarise_accounting()} reconciles every interval by cohort.)",
+    details = r"(Proportions carry a binomial Monte Carlo standard error and a 95 percent Wilson interval. The restricted mean time to threshold counts runs that never cross as reaching the horizon.
+
+For backwards compatibility, \code{summarise_trajectory()} labels the integer interval index \code{year} and \code{summarise_pva()} reports interval counts in \code{horizon} and \code{time_to_threshold_*}. Index \code{0} is the initial census (\code{elapsed = 0}); an interval census taken during zero-based interval \code{t} is indexed at \code{t + 1} and reported at the interval endpoint \code{elapsed = (t + 1) * dt}, regardless of where inside the interval the census process runs. When \code{dt} is known (automatically for a \code{pva_run}, or supplied explicitly for a bare census table), \code{summarise_trajectory()} adds \code{dt} and \code{elapsed}, and \code{summarise_pva()} adds \code{dt}, \code{horizon_elapsed} and \code{elapsed_to_threshold_*} (mean, median, restricted mean and restricted MCSE). Both risk functions apply the same initial-census and process selection. Passing the whole run checks every scheduled run and interval, including extinct replicates. A bare census table only identifies runs and times present in that table.
 
 \code{summarise_accounting()} checks each process against the preceding receipt and the running stocks of residents, newborns and introductions. It reports losses by cohort, the expected final stock and the residual (observed minus expected). An interval reconciles only if the receipts join, stocks stay non-negative and each recorded stock agrees with the flows.
 
-\code{summarise_trajectory()} requires finite recorded abundances and accepts a missing metric only alongside \code{n_alive = 0}. Each year reports \code{n_observed} values, their 5th, 25th, 50th, 75th and 95th percentiles, and \code{n_extant} runs with positive abundance (unknown when abundance was not recorded). Cumulative risk counts observed threshold crossings among all runs, including crossings before rescue. \code{summarise_pva()} requires a finite value for every run and interval. For the selected metric, \code{ema} is the mean of replicate minima across the evaluated censuses. The final two columns are \code{ema} and \code{ema_mcse}. The latter is the sample standard deviation of the minima divided by the square root of the replicate count (undefined for a single replicate).)",
-    value = r"(\code{summarise_pva()} returns a one-row data frame, \code{summarise_trajectory()} one row per year, and \code{summarise_accounting()} one row per run and interval with a logical \code{reconciled}.)",
+\code{summarise_trajectory()} requires finite recorded abundances and accepts a missing metric only alongside \code{n_alive = 0}. Each interval reports \code{n_observed} values, their 5th, 25th, 50th, 75th and 95th percentiles, and \code{n_extant} runs with positive abundance (unknown when abundance was not recorded). Cumulative risk counts observed threshold crossings among all runs, including crossings before rescue. \code{summarise_pva()} requires a finite value for every run and interval. For the selected metric, \code{ema} is the mean of replicate minima across the evaluated censuses. The final two columns are \code{ema} and \code{ema_mcse}. The latter is the sample standard deviation of the minima divided by the square root of the replicate count (undefined for a single replicate).)",
+    value = r"(\code{summarise_pva()} returns a one-row data frame, \code{summarise_trajectory()} one row per evaluated census interval, and \code{summarise_accounting()} one row per run and interval with a logical \code{reconciled}.)",
     examples = r"(scenario <- scenario_spec(
   name = "small_population", n_runs = 60, n_steps = 12, seed = 11,
   init_fun = function() pva_population(sex = rep(c("F", "M"), 5), age = 1),
@@ -500,7 +514,7 @@ all(summarise_accounting(run)$reconciled))"
 With a model as \code{build}, a design cell that is \code{NA} leaves the parameter at its base value, declared parameters take precedence over descriptive columns (\code{label} and \code{scenario}) and may also appear in \code{seed_by}. A named list of structural models reserves \code{model} for selection. Any other column that is not a parameter is an error, as is an override that cannot change the row's model (see \code{\link{compile_scenario}()}). Every row is compiled and validated before a seed is drawn or a worker started, and each cache entry records its own selected model's parameters, rate tables and steps. Editing one structure recomputes its members.
 
 A shared seed gives the rows the same replicate streams at the start of every run. Environmental draws and demography share one stream, so rows whose trajectories diverge then consume it differently: pairing removes between-row seed noise but does not hold the environmental sequence fixed.)",
-    value = r"(A data frame of class \code{pva_ensemble}: the design rows, \code{member}, \code{member_seed} and the summary columns. Provenance is attached as an attribute. \code{\link[=plot.pva_ensemble]{plot()}} contrasts the members.)",
+    value = r"(A data frame of class \code{pva_ensemble}: the design rows, \code{member}, \code{member_seed} and the summary columns. Any summary column whose name collides with a design or metadata column is prefixed with \code{summary.} (and colliding metadata columns with \code{ensemble.}) so column names stay unique and design provenance is preserved. Provenance is attached as an attribute. \code{\link[=plot.pva_ensemble]{plot()}} contrasts the members.)",
     examples = r"(design <- expand.grid(survival = c(0.7, 0.9), harvest = c(0, 2))
 build <- function(row) {
   list(
@@ -556,6 +570,7 @@ age_sex_rate(shorthand, "p_surv")(pva_population(sex = c("F", "M"), age = c(2, 7
       field = "Population field holding each individual's patch."
     ),
     description = r"(\code{dispersal_process()} moves eligible individuals to modeller-chosen patches; \code{markov_dispersal_process()} draws each destination from a transition matrix. The \code{dispersal} event counts movers. Each \code{patch_transition} row reports one realised origin, destination and count, including selected individuals assigned their original patch. For a count target, \code{dispersal + dispersal_shortfall} equals the requested count. A selected animal assigned its current patch contributes one to the shortfall. Unselected animals stay in place. \code{patch_counts()} tabulates abundance by patch for patch-specific density feedback.)",
+    details = r"(\code{markov_dispersal_process()} validates and fixes its transition matrix when the process is constructed (and \code{\link{step_dispersal}(transition = )} folds a formula against model parameters at compile time). When movement probabilities vary by interval or depend on environmental globals during a run, store the current matrix in \code{state$globals} via \code{\link{environment_process}()} or \code{\link{step_environment}()} and pass a \code{destination} callback to \code{dispersal_process(destination = ..., patches = ..., requires = "globals.<name>")} or, in an authored model, \code{\link{step_dispersal}(destination = ..., patches = ..., requires = "globals.<name>", uses = character())} when the callback does not read \code{params}. This preserves native \code{dispersal} and \code{patch_transition} event accounting.)",
     value = r"(The constructors return a \code{pva_process}; \code{patch_counts()} returns a named integer vector.)",
     examples = r"(transition <- matrix(c(0.9, 0.1, 0.2, 0.8), 2, byrow = TRUE,
                      dimnames = list(c("north", "south"), c("north", "south")))
@@ -611,6 +626,7 @@ head(marker_founder_shares(run$states[[1]]), 3))"
       x = r"(A \code{pva_run} from \code{\link{run_scenario}}, or a \code{pva_ensemble} from \code{\link{run_pva_ensemble}}.)",
       type = r"(The view to draw. \code{"trajectory"} shows central 50 and 90 percent ribbons with the median and sample replicates, \code{"risk"} shows cumulative first-crossing probability and its Wilson interval as steps or \code{"accounting"} (mean entries and losses per interval against the net change).)",
       add = r"(Draw this run in the current panel using its existing axes and limits.)",
+      time_axis = r"(Horizontal time scale for \code{plot.pva_run()}: \code{"auto"} (default) plots elapsed time using \code{x$scenario$dt} when present and falls back to interval indices otherwise; \code{"elapsed"} requires \code{x$scenario$dt}; \code{"interval"} plots integer interval counts. Override the default axis title (\code{"Elapsed time"} or \code{"Interval"}) through \code{xlab}.)",
       runs = "Number of individual replicate trajectories to overlay (the first ones, so no random numbers are drawn).",
       y = "Name of the numeric summary column to contrast among ensemble members.",
       by = "Design columns that label the members. The default uses every design column.",
@@ -618,6 +634,8 @@ head(marker_founder_shares(run$states[[1]]), 3))"
     ),
     description = r"(Base-graphics views of a run or an ensemble. Each view draws one exported summary and returns it, so the numbers behind a figure are always available.)",
     details = r"(The trajectory and risk views plot \code{\link{summarise_trajectory}()}. A metric that is missing for extinct replicates is summarised over the extant ones. The accounting view plots \code{\link{summarise_accounting}()}: births and introductions above zero, deaths and removals below, the mean net change as points, and a cross on any interval in which a replicate fails to reconcile.
+
+By default (\code{time_axis = "auto"}), \code{plot.pva_run()} plots interval endpoints on the elapsed-time scale \code{year * dt} (and scales accounting bar widths to \code{0.8 * dt}), with the neutral default label \code{"Elapsed time"} so sub-annual models (such as \code{dt = 1/12}) display elapsed time rather than raw interval counts labeled as years. Use \code{time_axis = "interval"} for integer interval indices, or pass \code{xlab = "Years"} (or another unit) via \code{\dots}.
 
 \code{plot.pva_ensemble()} shows one point per ensemble row with an interval: \code{<y>_lower} and \code{<y>_upper} when the summary has them (as the proportions of \code{\link{summarise_pva}()} do), otherwise 1.96 Monte Carlo standard errors from \code{<y>_mcse}.
 
@@ -791,8 +809,8 @@ run_pva_ensemble(data.frame(releases = c(FALSE, TRUE)), model, n_runs = 20,
       require_mate = "Whether a female needs a mate to breed.",
       newborn_fields = r"(Named list of newborn values for custom fields, overriding the model's \code{fields} defaults, or a function as for \code{\link{reproduction_process}()}.)",
       inherit = "Custom fields copied from each mother to her offspring.",
-      transition = "Square matrix of movement probabilities with patch names on rows and columns; every eligible individual moves by its row.",
-      destination = "Rule giving each individual's destination patch, as an alternative to a transition matrix.",
+      transition = "Square matrix of movement probabilities with patch names on rows and columns, resolved at compile time; every eligible individual moves by its row.",
+      destination = r"(Rule giving each individual's destination patch, as an alternative to a static transition matrix. Use a callback reading \code{state$globals} (with \code{requires} and \code{uses = character()}) when movement matrices vary during a run.)",
       patches = "Patch identifiers, needed with a destination rule.",
       count = "Number of individuals to move, remove, introduce or assign in the interval.",
       detection = "Per-individual detection probability.",
@@ -802,6 +820,7 @@ run_pva_ensemble(data.frame(releases = c(FALSE, TRUE)), model, n_runs = 20,
       source = "Label stored with the introduction event.",
       value = "Value to assign: a constant, a formula evaluated for the selected individuals, or a function.",
       event = "Name of the event that counts assigned individuals.",
+      role = r"(Optional lifecycle role for \code{step_assign()}: \code{NULL} (the default, retaining inferred role with \code{"management"} as the usual fallback) or one of the seven roles accepted by \code{\link{pva_process}()}, such as \code{"demography"} for biological hatching or maturation.)",
       metrics = r"(Census metrics: a named list of formulas, each giving one number or a condition to count (\code{list(n_alive = ~ N, adult_females = ~ sex == "F" & age >= 2)}); one formula returning a named vector; or a function as for \code{\link{census_process}()}. \code{NULL} reports \code{n_alive}, \code{n_female} and \code{n_male}.)",
       process = r"(Any \code{pva_process}: the output of an OpenPVA constructor or of \code{\link{pva_process}()}. A deterministic factory of one argument, \code{params}, returning a process is called once per enabled step with the scenario's bound parameters.)"
     ),

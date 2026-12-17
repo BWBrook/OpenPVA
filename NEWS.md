@@ -1,5 +1,43 @@
 # OpenPVA news
 
+## OpenPVA 2.4.1
+
+- Sub-annual reporting and plotting (`dt`): `summarise_trajectory()` now adds
+  `dt` and `elapsed = year * dt` alongside the existing integer interval index
+  `year`, and `summarise_pva()` adds `dt`, `horizon_elapsed` and
+  `elapsed_to_threshold_{mean,median,restricted_mean,restricted_mcse}` while
+  keeping `horizon`, `time_to_threshold_*`, probabilities and the trailing
+  `final_q05..ema_mcse` columns unchanged. Both functions read `dt`
+  automatically from a `pva_run` and accept an optional `dt` argument for bare
+  census data frames (returning `NA_real_` for elapsed columns when `dt` is
+  unknown). `plot.pva_run()` gains `time_axis = c("auto", "elapsed", "interval")`,
+  plotting all three views (`trajectory`, `risk`, `accounting`, including scaled
+  accounting bar widths) on the elapsed-time axis by default with neutral
+  default labels (`"Elapsed time"` or `"Interval"`), while allowing explicit
+  `xlab` overrides. `run_pva_ensemble()` now disambiguates any summary column
+  (such as `dt`) that collides with a design column by prefixing it with
+  `summary.` (and colliding metadata columns with `ensemble.`), preserving
+  unique column names and design provenance.
+- Explicit lifecycle role on assignment processes: `assign_process()` and
+  `step_assign()` gain an optional `role = NULL` argument (retaining default
+  role inference, usually `"management"`, for backwards compatibility) so
+  biological transitions such as egg hatching or maturation can be classified
+  explicitly with `role = "demography"`.
+- Lifecycle diagram legibility: `plot.pva_lifecycle()` now fits node titles
+  against rendered box widths, wrapping long underscore/hyphen/space-separated
+  names cleanly onto two lines before truncating, draws all dependency curves
+  before pill labels, and deconflicts overlapping pill labels across the
+  top, bottom and central cross-row channels.
+- Documentation and regression coverage: clarified `?density_multipliers`
+  (plus `vignette("cookbook")` and `docs/for-agents.md`) on the distinction
+  between vital-rate reduction (`1 / growth` at capacity) and structured-population
+  replacement (`growth = R0` for uniform fertility scaling, or calibration via
+  `life_table_metrics()`), with a delayed-reproduction regression test for both
+  `beverton_holt_multiplier()` and `ricker_multiplier()`; documented runtime-varying
+  movement matrices via `dispersal_process(destination = )` and
+  `step_dispersal(destination = ..., patches = ..., requires = "globals.<name>", uses = character())`
+  with an accounted two-patch test.
+
 ## OpenPVA 2.4.0
 
 - Model authoring from separated inputs: `pva_model()` holds a parameter list

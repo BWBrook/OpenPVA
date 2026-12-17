@@ -44,6 +44,9 @@ markov_dispersal_process(
 \description{
 \code{dispersal_process()} moves eligible individuals to modeller-chosen patches; \code{markov_dispersal_process()} draws each destination from a transition matrix. The \code{dispersal} event counts movers. Each \code{patch_transition} row reports one realised origin, destination and count, including selected individuals assigned their original patch. For a count target, \code{dispersal + dispersal_shortfall} equals the requested count. A selected animal assigned its current patch contributes one to the shortfall. Unselected animals stay in place. \code{patch_counts()} tabulates abundance by patch for patch-specific density feedback.
 }
+\details{
+\code{markov_dispersal_process()} validates and fixes its transition matrix when the process is constructed (and \code{\link{step_dispersal}(transition = )} folds a formula against model parameters at compile time). When movement probabilities vary by interval or depend on environmental globals during a run, store the current matrix in \code{state$globals} via \code{\link{environment_process}()} or \code{\link{step_environment}()} and pass a \code{destination} callback to \code{dispersal_process(destination = ..., patches = ..., requires = "globals.<name>")} or, in an authored model, \code{\link{step_dispersal}(destination = ..., patches = ..., requires = "globals.<name>", uses = character())} when the callback does not read \code{params}. This preserves native \code{dispersal} and \code{patch_transition} event accounting.
+}
 \value{
 The constructors return a \code{pva_process}; \code{patch_counts()} returns a named integer vector.
 }

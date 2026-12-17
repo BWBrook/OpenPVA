@@ -434,11 +434,12 @@ step_introduce <- function(model, count, fields, source = "introduction",
 
 step_assign <- function(model, field, value, count = NULL, probability = NULL, select = NULL,
                         eligible = NULL, weights = NULL, order = "random", event = "assigned",
-                        name = "assign", when = TRUE, enabled = TRUE, requires = character(), uses = NULL) {
+                        name = "assign", when = TRUE, enabled = TRUE, requires = character(),
+                        uses = NULL, role = NULL) {
   .add_step(model, "assign", name,
             list(field = field, value = value, count = count, probability = probability,
                  select = select, eligible = eligible, order = order, weights = weights,
-                 event = event), when, enabled, requires, uses)
+                 event = event, role = role), when, enabled, requires, uses)
 }
 
 step_census <- function(model, metrics = NULL, name = "census", when = TRUE, enabled = TRUE,
@@ -498,7 +499,8 @@ step_process <- function(model, process, enabled = TRUE, when = TRUE, uses = NUL
   introduction = list(constructor = "introduction_process", kinds = c(count = "count")),
   assign = list(constructor = "assign_process",
                 kinds = c(value = "value", count = "count", probability = "prob",
-                          select = "flag", eligible = "flag", weights = "weight")),
+                          select = "flag", eligible = "flag", weights = "weight",
+                          role = "const")),
   census = list(constructor = "census_process", kinds = character())
 )
 

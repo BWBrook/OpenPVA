@@ -312,3 +312,109 @@ test_that("seed blocks give management options common random numbers", {
     "init_fun, processes and n_steps"
   )
 })
+
+test_that("sub-annual dt scales elapsed-time summaries while preserving interval indices", {
+  for (dt in c(1, 1 / 2, 1 / 12)) {
+    for (initial in c(TRUE, FALSE)) {
+      m <- pva_model(
+        init = pva_population(sex = c("F", "M"), age = c(0L, 0L)),
+        n_steps = 12L, dt = dt, initial_census = initial
+      ) |>
+        step_remove(count = 1L, when = ~ time == 5L) |>
+        step_census()
+      fit <- run_scenario(compile_scenario(m, n_runs = 2L, seed = 81L))
+      traj <- summarise_trajectory(fit, threshold = 2)
+      summ <- summarise_pva(fit, threshold = 2)
+
+      expected_years <- if (initial) 0:12 else 1:12
+      expect_identical(traj$year, expected_years)
+      expect_equal(traj$dt, rep(dt, length(expected_years)))
+      expect_equal(traj$elapsed, expected_years * dt)
+
+      expect_identical(summ$horizon, 12L)
+      expect_equal(summ$dt, dt)
+      expect_equal(summ$horizon_elapsed, 12 * dt)
+      expect_equal(summ$time_to_threshold_mean, 6)
+      expect_equal(summ$time_to_threshold_median, 6)
+      expect_equal(summ$time_to_threshold_restricted_mean, 6)
+      expect_equal(summ$elapsed_to_threshold_mean, 6 * dt)
+      expect_equal(summ$elapsed_to_threshold_median, 6 * dt)
+      expect_equal(summ$elapsed_to_threshold_restricted_mean, 6 * dt)
+      expect_equal(summ$elapsed_to_threshold_restricted_mcse, 0)
+    }
+  }
+
+  # Bare census tables omit elapsed units until dt is supplied explicitly
+  bare_summ <- summarise_pva(census_fixture(), threshold = 2)
+  expect_true(is.na(bare_summ$dt))
+  expect_true(is.na(bare_summ$horizon_elapsed))
+  expect_true(is.na(bare_summ$elapsed_to_threshold_mean))
+  expect_true(is.na(bare_summ$elapsed_to_threshold_median))
+  expect_true(is.na(bare_summ$elapsed_to_threshold_restricted_mean))
+  expect_true(is.na(bare_summ$elapsed_to_threshold_restricted_mcse))
+
+  bare_traj <- summarise_trajectory(census_fixture(), threshold = 2)
+  expect_true(all(is.na(bare_traj$dt)))
+  expect_true(all(is.na(bare_traj$elapsed)))
+
+  monthly_summ <- summarise_pva(census_fixture(), threshold = 2, dt = 1 / 12)
+  expect_equal(monthly_summ$dt, 1 / 12)
+  expect_equal(monthly_summ$horizon_elapsed, 4 / 12)
+  expect_equal(monthly_summ$elapsed_to_threshold_mean, bare_summ$time_to_threshold_mean / 12)
+  expect_equal(monthly_summ$elapsed_to_threshold_median, bare_summ$time_to_threshold_median / 12)
+  expect_equal(monthly_summ$elapsed_to_threshold_restricted_mean,
+               bare_summ$time_to_threshold_restricted_mean / 12)
+  expect_equal(monthly_summ$elapsed_to_threshold_restricted_mcse,
+               bare_summ$time_to_threshold_restricted_mcse / 12)
+  expect_gt(monthly_summ$elapsed_to_threshold_restricted_mcse, 0)
+
+  monthly_traj <- summarise_trajectory(census_fixture(), threshold = 2, dt = 1 / 12)
+  expect_equal(monthly_traj$elapsed, (0:4) / 12)
+
+  # Boundary cases: crossing at initial census (0) and never crossing (NA)
+  init_cross <- summarise_pva(census_fixture(), threshold = 9, include_initial = TRUE, dt = 1 / 12)
+  expect_equal(init_cross$elapsed_to_threshold_mean, 0)
+  expect_equal(init_cross$elapsed_to_threshold_median, 0)
+  never_cross <- summarise_pva(census_fixture(), threshold = -1, dt = 1 / 12)
+  expect_true(is.na(never_cross$elapsed_to_threshold_mean))
+  expect_true(is.na(never_cross$elapsed_to_threshold_median))
+  expect_equal(never_cross$elapsed_to_threshold_restricted_mean, 4 / 12)
+
+  # Invalid dt validation
+  expect_error(summarise_pva(census_fixture(), dt = 0), "positive number")
+  expect_error(summarise_trajectory(census_fixture(), dt = -1), "positive number")
+  expect_error(summarise_pva(census_fixture(), dt = NA_real_), "positive number")
+  expect_error(summarise_trajectory(census_fixture(), dt = c(0.5, 1)), "positive number")
+})
+
+test_that("run_pva_ensemble disambiguates summary and metadata columns colliding with design", {
+  build <- function(row) list(
+    n_steps = 12L, dt = row$dt / 12,
+    init_fun = function() pva_population("F", 1L),
+    processes = list(census_process())
+  )
+  e <- run_pva_ensemble(data.frame(dt = c(1, 2)), build, n_runs = 2L, seed = 1L)
+  expect_identical(anyDuplicated(names(e)), 0L)
+  expect_identical(attr(e, "provenance")$design, "dt")
+  expect_equal(e$dt, c(1, 2))
+  expect_equal(e$summary.dt, c(1, 2) / 12)
+  expect_equal(e$horizon_elapsed, c(1, 2))
+
+  tf <- tempfile(fileext = ".pdf")
+  on.exit(unlink(tf), add = TRUE)
+  grDevices::pdf(tf)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  plotted <- plot(e, y = "summary.dt")
+  expect_equal(plotted$estimate, c(1, 2) / 12)
+
+  # Design column colliding with 'member' metadata keeps its design name
+  e_meta <- run_pva_ensemble(
+    data.frame(member = c("A", "B"), stringsAsFactors = FALSE),
+    function(row) list(n_steps = 1L, init_fun = function() pva_population("F", 1L),
+                       processes = list(census_process())),
+    n_runs = 1L, seed = 2L
+  )
+  expect_identical(anyDuplicated(names(e_meta)), 0L)
+  expect_identical(e_meta$member, c("A", "B"))
+  expect_identical(e_meta$ensemble.member, c(1L, 2L))
+})

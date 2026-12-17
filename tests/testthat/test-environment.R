@@ -206,3 +206,49 @@ test_that("spatial correlations use equicorrelation or exponential distance deca
   distances[1, 3] <- 1
   expect_error(spatial_correlation(distances = distances, scale = 2), "symmetric")
 })
+
+test_that("density multipliers return 1/growth at capacity; structured replacement depends on life-cycle entry", {
+  pulse <- function(d) {
+    life_table_metrics(c(1, 1, 0), c(0, 0, 4 * d),
+                       timing = "post_breeding", plus_group = FALSE)
+  }
+  low_density <- pulse(1)
+  expect_equal(low_density$lambda, 2)
+  expect_equal(low_density$R0, 4)
+
+  for (mult in list(beverton_holt_multiplier, ricker_multiplier)) {
+    # Both multipliers equal 1 / growth at capacity
+    expect_equal(mult(100, 100, low_density$lambda), 1 / low_density$lambda)
+    expect_equal(mult(100, 100, low_density$R0), 1 / low_density$R0)
+
+    # Feeding per-interval lambda to uniform fertility leaves lambda(K) = sqrt(2) > 1
+    at_lambda <- pulse(mult(100, 100, low_density$lambda))
+    expect_equal(at_lambda$lambda, sqrt(2))
+    expect_equal(at_lambda$R0, 2)
+
+    # Feeding annualised lambda when generation time < 1 year (e.g. quarterly dt = 1/4) over-compensates
+    annual_quarterly <- low_density$lambda^4
+    expect_equal(pulse(mult(100, 100, annual_quarterly))$lambda, 0.5)
+
+    # Feeding lifetime R0 achieves exact replacement at capacity
+    at_R0 <- pulse(mult(100, 100, low_density$R0))
+    expect_equal(at_R0$lambda, 1)
+    expect_equal(at_R0$R0, 1)
+
+    # Single-class iteroparous life cycle with adult survival carryover also needs R0, not lambda
+    itero <- function(d) life_table_metrics(0.5, 3 * d, timing = "post_breeding", plus_group = TRUE)
+    itero_low <- itero(1)  # lambda = 2, R0 = 3
+    expect_equal(itero_low$lambda, 2)
+    expect_equal(itero_low$R0, 3)
+    expect_equal(itero(mult(100, 100, itero_low$lambda))$lambda, 1.25)
+    expect_equal(itero(mult(100, 100, itero_low$R0))$lambda, 1)
+
+    # Applying the same multiplier across two pre-breeding survival transitions squares its effect
+    two_step <- function(d) {
+      life_table_metrics(c(d, d, 0), c(0, 0, 4),
+                         timing = "post_breeding", plus_group = FALSE)
+    }
+    expect_equal(two_step(mult(100, 100, low_density$R0))$R0, 1 / low_density$R0)
+    expect_equal(two_step(mult(100, 100, sqrt(low_density$R0)))$lambda, 1)
+  }
+})

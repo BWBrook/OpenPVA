@@ -406,3 +406,64 @@ test_that("built-in constructors validate a process before resolving its role", 
   expect_error(survival_process(0.9, name = c("a", "b")),
                "process name must be one non-empty character value")
 })
+
+test_that("step_dispersal supports runtime-varying transition matrices via destination callback", {
+  Z <- c("A", "B")
+  # Distinct matrices: P0 sends every patch to B; P1 sends every patch to A
+  P0 <- matrix(c(0, 1, 0, 1), 2L, byrow = TRUE, dimnames = list(Z, Z))
+  P1 <- matrix(c(1, 0, 1, 0), 2L, byrow = TRUE, dimnames = list(Z, Z))
+  expect_false(identical(P0, P1))
+
+  # Static transition formula still rejects runtime globals at compile time
+  bad <- pva_model(
+    init = pva_population(sex = "F", age = 1L, patch_id = "A"),
+    fields = list(patch_id = "A"),
+    globals = list(P = P0),
+    n_steps = 1L
+  ) |>
+    step_dispersal(transition = ~ P, field = "patch_id")
+  expect_error(compile_scenario(bad, n_runs = 1L, seed = 1L), "must depend on parameters only")
+
+  # Runtime destination callback reads state$globals$P and reconciles accounting
+  sample_from_matrix <- function(rows, pop, state, context, params) {
+    P <- state$globals$P
+    patches <- rownames(P)
+    origin <- match(as.character(pop$patch_id[rows]), patches)
+    out <- character(length(rows))
+    for (p in unique(origin)) {
+      here <- which(origin == p)
+      out[here] <- sample(patches, length(here), replace = TRUE, prob = P[p, ])
+    }
+    out
+  }
+
+  m <- pva_model(
+    init = pva_population(sex = "F", age = 1L, patch_id = "A"),
+    fields = list(patch_id = "A"),
+    globals = list(P = P0),
+    n_steps = 2L,
+    name = "dynamic-movement"
+  ) |>
+    step_environment(
+      P = function(state, context, params) if (context$time == 0L) P0 else P1,
+      uses = character()
+    ) |>
+    step_dispersal(
+      destination = sample_from_matrix,
+      patches = Z,
+      field = "patch_id",
+      requires = "globals.P",
+      uses = character()
+    ) |>
+    step_census(list(n_A = ~ sum(patch_id == "A"), n_B = ~ sum(patch_id == "B")))
+
+  fit <- run_scenario(compile_scenario(m, n_runs = 2L, seed = 42L), validation = "strict")
+  expect_true(all(summarise_accounting(fit)$reconciled))
+  r1 <- fit$census[fit$census$run == 1L, ]
+  expect_identical(as.integer(r1$n_A), c(1L, 0L, 1L))
+  expect_identical(as.integer(r1$n_B), c(0L, 1L, 0L))
+  trans <- fit$events[fit$events$run == 1L & fit$events$event_type == "patch_transition", ]
+  expect_identical(trans$origin_patch_id, c("A", "B"))
+  expect_identical(trans$destination_patch_id, c("B", "A"))
+  expect_identical(as.integer(trans$value), c(1L, 1L))
+})
